@@ -49,27 +49,25 @@ function defaultForMethod(method: string): unknown {
   }
 }
 
+// When no database is configured (for example a preview build), reads return
+// empty results so pages still render. When a database IS configured, every
+// call goes straight to Prisma: errors are thrown (so jobs retry and alert)
+// and the original lazy Prisma promises are returned, which keeps
+// db.$transaction([...]) atomic.
 function createModelProxy(modelName: string) {
   return new Proxy(
     {},
     {
       get(_target, prop) {
         if (typeof prop !== "string") return undefined;
-        return async (...args: unknown[]) => {
+        return (...args: unknown[]) => {
           const client = getRawClient() as Record<string, Record<string, (...a: unknown[]) => unknown>> | null;
-          const delegate = client?.[modelName];
+          if (!client) return Promise.resolve(defaultForMethod(prop));
+          const delegate = client[modelName];
           if (!delegate || typeof delegate[prop] !== "function") {
-            return defaultForMethod(prop);
+            throw new Error(`[db] Unknown model or method: ${modelName}.${prop}. Run prisma generate.`);
           }
-          try {
-            return await delegate[prop](...args);
-          } catch (err) {
-            console.warn(`[db] ${modelName}.${prop} fallback:`, (err as Error).message);
-            if (prop in { findMany: 1, groupBy: 1, count: 1, findUnique: 1, findFirst: 1, deleteMany: 1, updateMany: 1 }) {
-              return defaultForMethod(prop);
-            }
-            throw err;
-          }
+          return delegate[prop](...args);
         };
       },
     },
@@ -79,28 +77,15 @@ function createModelProxy(modelName: string) {
 const prisma = new Proxy({} as PrismaClient, {
   get(_target, prop) {
     if (prop === "then") return undefined;
-    if (prop === "$queryRaw" || prop === "$queryRawUnsafe") {
-      return async (...args: unknown[]) => {
-        const client = getRawClient() as unknown as Record<string, (...a: unknown[]) => unknown> | null;
-        if (!client || typeof client[prop as string] !== "function") return [];
-        try {
-          return await client[prop as string](...args);
-        } catch (err) {
-          console.warn(`[db] ${String(prop)} fallback:`, (err as Error).message);
-          return [];
-        }
-      };
-    }
-    if (prop === "$transaction") {
-      return async (arg: unknown) => {
-        const client = getRawClient();
-        if (!client) return Array.isArray(arg) ? [] : null;
-        if (Array.isArray(arg)) {
-          return Promise.all(arg);
-        }
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        return (client.$transaction as any)(arg);
-      };
+    if (typeof prop === "string" && prop.startsWith("$")) {
+      const client = getRawClient() as unknown as Record<string, unknown> | null;
+      if (!client) {
+        if (prop === "$queryRaw" || prop === "$queryRawUnsafe") return async () => [];
+        if (prop === "$transaction") return async (arg: unknown) => (Array.isArray(arg) ? [] : null);
+        return async () => undefined;
+      }
+      const member = client[prop];
+      return typeof member === "function" ? (member as (...a: unknown[]) => unknown).bind(client) : member;
     }
     if (typeof prop === "string") {
       return createModelProxy(prop);
@@ -110,3 +95,10 @@ const prisma = new Proxy({} as PrismaClient, {
 });
 
 export default prisma;
+/**
+ * Sessions of the private L-Beauty Order Bridge app (model MarketplaceSession).
+ * Same shape as the public app's Session table.
+ */
+export function marketplaceSessions() {
+  return (prisma as unknown as { marketplaceSession: typeof prisma.session }).marketplaceSession;
+}

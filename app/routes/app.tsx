@@ -4,16 +4,17 @@ import { Link, Outlet, useLoaderData, useLocation, useNavigate, useRouteError } 
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { AppProvider } from "@shopify/shopify-app-react-router/react";
 
-import { isMarketplace } from "../lib/config.server";
-import { authenticateAdminOrLocal } from "../lib/guard.server";
+import { authenticateAdminOrLocal, isMarketplaceView } from "../lib/guard.server";
+import { apiKeyForKind } from "../shopify.server";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
-  const { session, embedded } = await authenticateAdminOrLocal(request);
+  const ctx = await authenticateAdminOrLocal(request);
   return {
-    apiKey: process.env.SHOPIFY_API_KEY || "",
-    embedded,
-    shop: session.shop,
-    role: isMarketplace(session.shop) ? ("marketplace" as const) : ("brand" as const),
+    // App Bridge must use the client ID of the app this page is running in.
+    apiKey: apiKeyForKind(ctx.appKind),
+    embedded: ctx.embedded,
+    shop: ctx.session.shop,
+    role: isMarketplaceView(ctx) ? ("marketplace" as const) : ("brand" as const),
   };
 };
 

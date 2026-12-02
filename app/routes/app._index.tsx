@@ -7,7 +7,7 @@ import { Form, redirect, useActionData, useLoaderData, useNavigation } from "rea
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import db from "../db.server";
 import { isMarketplace } from "../lib/config.server";
-import { authenticateAdminOrLocal } from "../lib/guard.server";
+import { authenticateAdminOrLocal, isMarketplaceView } from "../lib/guard.server";
 import { queueStats } from "../lib/jobs.server";
 import { tick } from "../lib/worker.server";
 import { StatusBadge, money, when } from "../lib/ui";
@@ -69,7 +69,11 @@ async function salesChannelView(shop: string, request: Request, admin?: unknown)
 }
 
 export const action = async ({ request }: ActionFunctionArgs) => {
-  const { session, admin } = await authenticateAdminOrLocal(request);
+  const ctx = await authenticateAdminOrLocal(request);
+  const { session, admin } = ctx;
+  if (isMarketplace(session.shop)) {
+    return { error: "This action is for brand stores." };
+  }
   const form = await request.formData();
   const value = (key: string) => String(form.get(key) ?? "");
   try {
@@ -79,7 +83,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       });
     } else if (value("intent") === "disconnect") {
       await disconnectDirectoryAccount(session.shop);
-    } else if (value("intent") === "test-order" && !isMarketplace(session.shop)) {
+    } else if (value("intent") === "test-order") {
       await sendSelfTestOrder(session.shop);
     } else {
       throw new Error("Unknown LBridge account action.");
@@ -108,8 +112,15 @@ async function processWaitingJobs() {
 }
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
-  const { session, admin } = await authenticateAdminOrLocal(request);
+  const ctx = await authenticateAdminOrLocal(request);
+  const { session, admin } = ctx;
   await processWaitingJobs();
+
+  // L-Beauty's store opening the public LBridge app after the private
+  // L-Beauty Order Bridge app is set up: point the team to the right app.
+  if (isMarketplace(session.shop) && !isMarketplaceView(ctx)) {
+    return { role: "use-private-app" as const };
+  }
 
   if (!isMarketplace(session.shop)) {
     // Covers stores whose install hook did not run, and development stores
@@ -143,7 +154,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   }
 
   const since = new Date(Date.now() - 7 * 86_400_000);
-  const [byStatus, brandsByStatus, attention, queue, salesChannel] = await Promise.all([
+  const [byStatus, brandsByStatus, attention, queue] = await Promise.all([
     db.brandOrder.groupBy({ by: ["status"], where: { createdAt: { gte: since }, isTest: false }, _count: { _all: true } }),
     db.brand.groupBy({ by: ["status"], _count: { _all: true } }),
     db.brandOrder.findMany({
@@ -153,7 +164,6 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
       include: { brand: { select: { name: true } } },
     }),
     queueStats(),
-    salesChannelView(session.shop, request, admin),
   ]);
   return {
     role: "marketplace" as const,
@@ -161,25 +171,36 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     brandCounts: Object.fromEntries(brandsByStatus.map((r) => [r.status, r._count._all])) as Record<string, number>,
     attention,
     queue,
-    salesChannel,
   };
 };
 
 export default function Index() {
   const data = useLoaderData<typeof loader>();
   const actionData = useActionData<typeof action>();
-  const channel = <SalesChannelSections data={data.salesChannel} actionError={actionData?.error} />;
-  const footer = <FooterHelp supportEmail={data.salesChannel.supportEmail} supportUrl={data.salesChannel.supportUrl} />;
-  return data.role === "brand" ? <BrandHome data={data} channel={channel} footer={footer} /> : <MarketplaceHome data={data} channel={channel} footer={footer} />;
+  if (data.role === "use-private-app") {
+    return (
+      <s-page heading="LBridge">
+        <s-banner tone="info" heading="Use L-Beauty Order Bridge on this store">
+          L-Beauty manages brands, brand orders and reconciliation in the L-Beauty Order Bridge app. LBridge is the app
+          brands install, so it can be uninstalled from L-Beauty’s store.
+        </s-banner>
+      </s-page>
+    );
+  }
+  if (data.role === "brand") {
+    const channel = <SalesChannelSections data={data.salesChannel} actionError={actionData?.error} />;
+    const footer = <FooterHelp supportEmail={data.salesChannel.supportEmail} supportUrl={data.salesChannel.supportUrl} />;
+    return <BrandHome data={data} channel={channel} footer={footer} />;
+  }
+  return <MarketplaceHome data={data} />;
 }
 
-function MarketplaceHome({ data, channel, footer }: { data: Extract<ReturnType<typeof useLoaderData<typeof loader>>, { role: "marketplace" }>; channel: ReactNode; footer: ReactNode }) {
+function MarketplaceHome({ data }: { data: Extract<ReturnType<typeof useLoaderData<typeof loader>>, { role: "marketplace" }> }) {
   const c = data.orderCounts;
   const b = data.brandCounts;
   const total = Object.values(c).reduce((s, n) => s + n, 0);
   return (
-    <s-page heading="LBridge Directory & Order Bridge">
-      {channel}
+    <s-page heading="L-Beauty Order Bridge">
       {(b.PENDING_APPROVAL ?? 0) > 0 && (
         <s-banner tone="warning" heading={`${b.PENDING_APPROVAL} brand(s) waiting for approval`}>
           <s-paragraph>
@@ -239,7 +260,6 @@ function MarketplaceHome({ data, channel, footer }: { data: Extract<ReturnType<t
           <s-paragraph>The queue is growing — add another worker process.</s-paragraph>
         )}
       </s-section>
-      {footer}
     </s-page>
   );
 }

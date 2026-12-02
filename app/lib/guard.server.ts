@@ -1,5 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
-import { authenticate, registerWebhooks } from "../shopify.server";
+import { appKindForRequest, authenticate, marketplaceAppEnabled, registerWebhooks, type AppKind } from "../shopify.server";
 import { config, isMarketplace } from "./config.server";
 import { adminFor } from "./shopify-api.server";
 
@@ -51,7 +51,7 @@ export async function authenticateAdminOrLocal(request: Request) {
   if (isShopifyEmbeddedRequest(request)) {
     const ctx = await authenticate.admin(request);
     await registerMandatoryWebhooks(ctx.session);
-    return { ...ctx, embedded: true as const };
+    return { ...ctx, embedded: true as const, appKind: appKindForRequest(request) as AppKind };
   }
 
   requireDashboardPassword(request);
@@ -59,6 +59,7 @@ export async function authenticateAdminOrLocal(request: Request) {
   return {
     session: { shop },
     embedded: false as const,
+    appKind: "marketplace" as AppKind,
     admin: {
       graphql: async (query: string, options?: { variables?: Record<string, unknown> }) => {
         const client = await adminFor(shop);
@@ -76,11 +77,22 @@ async function registerMandatoryWebhooks(session: Parameters<typeof registerWebh
   }
 }
 
-/** Admin pages that only L-Beauty's own store may open. */
+/**
+ * True when this request should see L-Beauty's marketplace screens: L-Beauty's
+ * store opening the private L-Beauty Order Bridge app (or the password-protected
+ * standalone dashboard). When the private app is not configured yet, L-Beauty's
+ * store keeps using the public app as before.
+ */
+export function isMarketplaceView(ctx: { session: { shop: string }; appKind: AppKind }): boolean {
+  if (!isMarketplace(ctx.session.shop)) return false;
+  return marketplaceAppEnabled ? ctx.appKind === "marketplace" : true;
+}
+
+/** Admin pages that only L-Beauty's own store may open, through the private app. */
 export async function requireMarketplace(request: Request) {
   const ctx = await authenticateAdminOrLocal(request);
-  if (!isMarketplace(ctx.session.shop)) {
-    throw new Response("This page is only available to the L-Beauty marketplace store.", { status: 403 });
+  if (!isMarketplaceView(ctx)) {
+    throw new Response("This page is only available in the L-Beauty Order Bridge app on L-Beauty's store.", { status: 403 });
   }
   return ctx;
 }

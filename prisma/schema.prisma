@@ -37,6 +37,30 @@ model Session {
   @@index([shop])
 }
 
+// Sessions of the private "L-Beauty Order Bridge" app (custom distribution,
+// L-Beauty's store only). Kept apart from the public app's sessions.
+model MarketplaceSession {
+  id                  String    @id
+  shop                String
+  state               String
+  isOnline            Boolean   @default(false)
+  scope               String?
+  expires             DateTime?
+  accessToken         String
+  userId              BigInt?
+  firstName           String?
+  lastName            String?
+  email               String?
+  accountOwner        Boolean   @default(false)
+  locale              String?
+  collaborator        Boolean?  @default(false)
+  emailVerified       Boolean?  @default(false)
+  refreshToken        String?
+  refreshTokenExpires DateTime?
+
+  @@index([shop])
+}
+
 // ---------------------------------------------------------------------------
 // Brands (one row per brand Shopify store that installed the app)
 // ---------------------------------------------------------------------------
