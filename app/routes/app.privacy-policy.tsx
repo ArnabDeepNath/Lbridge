@@ -25,7 +25,7 @@ export default function PrivacyPolicy() {
         <s-stack gap="small-200">
           <s-paragraph>• Split L-Beauty orders by brand and transfer them to the correct Shopify stores.</s-paragraph>
           <s-paragraph>• Sync fulfillment status, tracking, cancellations, and refunds back to L-Beauty.</s-paragraph>
-          <s-paragraph>• Calculate reconciliation metrics such as gross sales, commission, and payout amounts.</s-paragraph>
+          <s-paragraph>• Calculate reconciliation reports for L-Beauty, such as gross sales and the amounts L-Beauty owes each brand under its own supplier agreement. The App itself charges no fees.</s-paragraph>
           <s-paragraph>• Provide support and troubleshoot issues with order routing or fulfillment.</s-paragraph>
         </s-stack>
       </s-section>

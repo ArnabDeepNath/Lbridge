@@ -160,7 +160,15 @@ export async function brandFulfillment({ shop, payload }: { shop: string; payloa
   });
   if (!bo || bo.brand.shopDomain !== shop) return; // not an L-Beauty order
   if (bo.isTest) {
-    await logEvent(bo.id, "TEST_FULFILLED", `Brand fulfilled test order (${payload.status})`);
+    // Test orders have no L-Beauty order to update; just show the result.
+    if (payload.status === "success") {
+      const t = tracking(payload);
+      await db.brandOrder.update({
+        where: { id: bo.id },
+        data: { status: "FULFILLED", fulfilledAt: bo.fulfilledAt ?? new Date(), lastError: null },
+      });
+      await logEvent(bo.id, "TEST_FULFILLED", `Brand fulfilled the test order${t.number ? ` — ${t.company ?? ""} ${t.number}`.trimEnd() : ""}`);
+    }
     return;
   }
 

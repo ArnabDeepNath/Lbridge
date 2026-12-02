@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import { authenticate, registerWebhooks } from "../shopify.server";
 import { config, isMarketplace } from "./config.server";
 import { adminFor } from "./shopify-api.server";
@@ -9,13 +10,42 @@ export function isShopifyEmbeddedRequest(request: Request) {
       url.searchParams.get("host") ||
       url.searchParams.get("id_token") ||
       url.searchParams.get("embedded") ||
-      request.headers.get("authorization"),
+      /^Bearer\s/i.test(request.headers.get("authorization") ?? ""),
   );
 }
 
 /**
+ * The standalone dashboard (the app opened outside Shopify Admin) shows
+ * L-Beauty's orders, brands and payouts, so it needs a password.
+ * Set DASHBOARD_PASSWORD on the server; browsers prompt for it once.
+ * Without DASHBOARD_PASSWORD the standalone dashboard is switched off.
+ */
+function requireDashboardPassword(request: Request) {
+  const password = process.env.DASHBOARD_PASSWORD || "";
+  const challenge = new Response("Sign in to the LBridge dashboard, or open LBridge from your Shopify admin.", {
+    status: 401,
+    headers: { "WWW-Authenticate": 'Basic realm="LBridge dashboard", charset="UTF-8"', "Cache-Control": "no-store" },
+  });
+  if (!password) {
+    throw new Response("Open LBridge from your Shopify admin.", { status: 401, headers: { "Cache-Control": "no-store" } });
+  }
+  const header = request.headers.get("authorization") ?? "";
+  if (!/^Basic\s/i.test(header)) throw challenge;
+  let given = "";
+  try {
+    const decoded = Buffer.from(header.replace(/^Basic\s+/i, ""), "base64").toString("utf8");
+    given = decoded.slice(decoded.indexOf(":") + 1);
+  } catch {
+    throw challenge;
+  }
+  const a = Buffer.from(given);
+  const b = Buffer.from(password);
+  if (a.length !== b.length || !timingSafeEqual(a, b)) throw challenge;
+}
+
+/**
  * Authenticates via Shopify Admin when loaded inside Shopify (with shop/host/id_token),
- * or falls back to the configured L-Beauty marketplace store when opened directly in a browser.
+ * or, when opened directly in a browser with the dashboard password, as the L-Beauty marketplace store.
  */
 export async function authenticateAdminOrLocal(request: Request) {
   if (isShopifyEmbeddedRequest(request)) {
@@ -24,6 +54,7 @@ export async function authenticateAdminOrLocal(request: Request) {
     return { ...ctx, embedded: true as const };
   }
 
+  requireDashboardPassword(request);
   const shop = config.marketplaceShop || "l-beauty.myshopify.com";
   return {
     session: { shop },

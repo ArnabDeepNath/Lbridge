@@ -3,11 +3,11 @@
 ## 1. Configure and migrate
 
 1. Use Shopify CLI 4.0+ (the repository currently declares CLI 5.x) and Node 22.12+.
-2. Copy `.env.example` values into your protected local/hosting environment. Set `LBRIDGE_ACCOUNT_VERIFY_URL` to the real external account verification endpoint and replace the support placeholders.
+2. Copy `.env.example` values into your protected local/hosting environment. Replace the support placeholders and set `DASHBOARD_PASSWORD` (the standalone dashboard outside Shopify Admin is off without it).
 3. Apply the new database tables with `npx prisma migrate deploy` and run the web app plus at least one worker (`npm run worker`). Feed webhooks enqueue work; the worker performs catalog writes and Admin feedback calls.
 4. Review `extensions/channel-config/specifications/lbridge-channel.toml`. It currently supports English/US/USD and English/IN/INR. Remove any market the directory does not actually support before deploying.
 
-The account verification endpoint receives a bearer API key and `{ accountId, shop }`. It must return HTTP 200 and `{ "valid": true, "accountName": "…", "directoryUrl": "https://…" }`. The API key is never saved. The optional response fields override the values entered in Admin.
+There is no external account system. Connect creates the store's LBridge Directory account from the Shopify session: account ID `lbridge-<store>`, account name = the store name, directory URL = `/directory/<store>.myshopify.com` on this app. No credentials are entered or stored.
 
 ## 2. Deploy (irreversible Sales Channel conversion)
 

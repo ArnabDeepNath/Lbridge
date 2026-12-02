@@ -66,7 +66,7 @@ export function AccountConnection({ data }: { data: SalesChannelView }) {
           <s-stack gap="small-200">
             <s-heading>LBridge Directory</s-heading>
             <s-text color="subdued">
-              {connection ? `Connected as ${connection.accountName} (${connection.accountId})` : "No external directory account connected"}
+              {connected ? `Connected as ${connection!.accountName}` : "Not connected yet"}
             </s-text>
           </s-stack>
         </s-grid-item>
@@ -90,14 +90,9 @@ export function AccountConnection({ data }: { data: SalesChannelView }) {
             <input type="hidden" name="intent" value="connect" />
             <s-stack gap="base">
               <s-paragraph>
-                Enter your external LBridge Directory account details. The API key is used once for verification and is never stored.
+                Your LBridge Directory account is created from this Shopify store. There is no separate sign-up,
+                password or API key. Click Connect to list the products you publish to LBridge on your directory page.
               </s-paragraph>
-              <s-grid gridTemplateColumns="1fr 1fr" gap="base">
-                <s-text-field label="Account name" name="accountName" defaultValue={connection?.accountName ?? ""} required />
-                <s-text-field label="External account ID" name="accountId" defaultValue={connection?.accountId ?? ""} required />
-              </s-grid>
-              <s-url-field label="Live directory URL" name="directoryUrl" defaultValue={connection?.directoryUrl || data.defaultDirectoryUrl} required />
-              <s-password-field label="Directory API key" name="apiKey" required />
               <s-button-group>
                 <s-button type="submit" variant="primary" loading={busy}>Connect</s-button>
               </s-button-group>
@@ -145,7 +140,7 @@ export function FooterHelp({ supportEmail, supportUrl }: { supportEmail: string;
   return (
     <s-box padding="base" background="subdued" borderRadius="base">
       <s-stack direction="inline" gap="small-200" alignItems="center">
-        <s-text>Need help with LBridge?</s-text>
+        <s-text>LBridge is free: no app fees or subscriptions. Need help?</s-text>
         <s-link href={`mailto:${supportEmail}`}>Contact {supportEmail}</s-link>
         {supportUrl && <s-link href={supportUrl} target="_blank">Read setup documentation</s-link>}
       </s-stack>

@@ -3,14 +3,16 @@
 
 import type { ReactNode } from "react";
 import type { ActionFunctionArgs, HeadersFunction, LoaderFunctionArgs } from "react-router";
-import { redirect, useActionData, useLoaderData } from "react-router";
+import { Form, redirect, useActionData, useLoaderData, useNavigation } from "react-router";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import db from "../db.server";
 import { isMarketplace } from "../lib/config.server";
 import { authenticateAdminOrLocal } from "../lib/guard.server";
 import { queueStats } from "../lib/jobs.server";
+import { tick } from "../lib/worker.server";
 import { StatusBadge, money, when } from "../lib/ui";
 import { connectDirectoryAccount, disconnectDirectoryAccount, type ChannelAdminClient } from "../lib/channel.server";
+import { onInstall, refreshTestOrders, sendSelfTestOrder } from "../lib/handlers/brands.server";
 import { FooterHelp, SalesChannelSections, type SalesChannelView } from "../lib/sales-channel";
 
 async function salesChannelView(shop: string, request: Request): Promise<SalesChannelView> {
@@ -43,13 +45,12 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   try {
     if (value("intent") === "connect") {
       await connectDirectoryAccount(admin as ChannelAdminClient, session.shop, {
-        accountId: value("accountId"),
-        accountName: value("accountName"),
-        directoryUrl: value("directoryUrl"),
-        apiKey: value("apiKey"),
+        directoryUrl: `${new URL(request.url).origin}/directory/${session.shop}`,
       });
     } else if (value("intent") === "disconnect") {
       await disconnectDirectoryAccount(session.shop);
+    } else if (value("intent") === "test-order" && !isMarketplace(session.shop)) {
+      await sendSelfTestOrder(session.shop);
     } else {
       throw new Error("Unknown LBridge account action.");
     }
@@ -60,10 +61,42 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   }
 };
 
+/**
+ * Moves the background queue forward whenever the app home opens, so newly
+ * published products and sent orders show up even if no worker or cron has run
+ * yet. Bounded so the page stays fast; a worker or cron still does the rest.
+ */
+async function processWaitingJobs() {
+  const deadline = Date.now() + 5_000;
+  try {
+    for (let round = 0; round < 3 && Date.now() < deadline; round++) {
+      if ((await tick(`home-${process.pid}`, 10)) === 0) break;
+    }
+  } catch (e) {
+    console.error("[home] queue processing failed", e);
+  }
+}
+
 export const loader = async ({ request }: LoaderFunctionArgs) => {
-  const { session } = await authenticateAdminOrLocal(request);
+  const { session, admin } = await authenticateAdminOrLocal(request);
+  await processWaitingJobs();
 
   if (!isMarketplace(session.shop)) {
+    // Covers stores whose install hook did not run, and development stores
+    // left waiting by an earlier install (onInstall approves those).
+    const known = await db.brand.findUnique({ where: { shopDomain: session.shop }, select: { status: true } });
+    if (!known || known.status === "PENDING_APPROVAL" || known.status === "UNINSTALLED") {
+      try {
+        await onInstall(session.shop, admin as Parameters<typeof onInstall>[1]);
+      } catch (e) {
+        console.error("[home] brand setup check failed", e);
+      }
+    }
+    try {
+      await refreshTestOrders(session.shop);
+    } catch (e) {
+      console.error("[home] test order refresh failed", e);
+    }
     const [brand, salesChannel] = await Promise.all([
       db.brand.findUnique({ where: { shopDomain: session.shop } }),
       salesChannelView(session.shop, request),
@@ -192,16 +225,19 @@ function Stat({ label, value }: { label: string; value: number }) {
 
 function BrandHome({ data, channel, footer }: { data: Extract<ReturnType<typeof useLoaderData<typeof loader>>, { role: "brand" }>; channel: ReactNode; footer: ReactNode }) {
   const { brand, orders } = data;
+  const navigation = useNavigation();
+  const sending = navigation.state !== "idle" && navigation.formData?.get("intent") === "test-order";
+  const live = brand?.status === "ACTIVE";
   const steps = [
     { done: !!brand, label: "App installed" },
-    { done: !!brand && brand.status !== "PENDING_APPROVAL", label: "Approved by L-Beauty" },
-    { done: !!brand && brand.mappedVariantCount > 0, label: "Products matched to the L-Beauty catalogue" },
-    { done: brand?.status === "ACTIVE", label: "Live — L-Beauty orders arrive in your Orders list" },
+    { done: !!brand && brand.status !== "PENDING_APPROVAL", label: "Approved by L-Beauty (development stores are approved automatically)" },
+    { done: orders.some((o) => o.isTest && o.brandOrderName), label: "Test order received in your Orders list" },
+    { done: live, label: "Live: real L-Beauty orders arrive in your Orders list" },
   ];
   return (
     <s-page heading="LBridge Directory">
       {channel}
-      <s-section heading="L-Beauty order connection">
+      <s-section heading="3. L-Beauty orders">
         {brand ? <StatusBadge status={brand.status} /> : <s-badge tone="warning">Setting up</s-badge>}
         <s-stack gap="small-200">
           {steps.map((s) => (
@@ -213,6 +249,23 @@ function BrandHome({ data, channel, footer }: { data: Extract<ReturnType<typeof 
           Fulfil them as usual (or through your 3PL). Tracking is sent back to L-Beauty automatically.
           Please don’t edit the items on these orders; contact L-Beauty if something can’t be shipped.
         </s-paragraph>
+        {!live && (
+          <s-paragraph>
+            Real orders start once L-Beauty sets your store live. You can check the whole flow now with a test order.
+          </s-paragraph>
+        )}
+        <Form method="post">
+          <input type="hidden" name="intent" value="test-order" />
+          <s-stack gap="small-200">
+            <s-button type="submit" variant={live ? "secondary" : "primary"} loading={sending} disabled={!brand}>
+              Send a test order to my store
+            </s-button>
+            <s-text color="subdued">
+              Uses the first active product in your store. The order is tagged “TEST”, is marked as paid,
+              and sends no email to anyone. Fulfil it to see the status change to Shipped, then cancel or delete it.
+            </s-text>
+          </s-stack>
+        </Form>
       </s-section>
 
       <s-section heading="Recent L-Beauty orders">
