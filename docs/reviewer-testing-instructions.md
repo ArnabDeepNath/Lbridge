@@ -21,7 +21,7 @@ WHAT YOU WILL NOT SEE
 "Live" in step 3 stays unticked: only L-Beauty can make a brand live for real customer orders, and development stores are never made live. L-Beauty's own screens (brand approvals, all brand orders, reconciliation) appear only in L-Beauty's store and are shown in the screencast.
 
 BILLING
-LBridge is free. It has no plans, subscriptions, usage charges or commissions, and no billing outside Shopify. The reconciliation report in L-Beauty's own admin calculates what L-Beauty owes each brand under L-Beauty's existing supplier agreement. LBridge does not charge or collect any of it.
+The LBridge app is free: no plans, subscriptions or usage charges, and no app billing outside Shopify. Sales made on the L-Beauty marketplace carry L-Beauty's commission under each brand's supplier agreement. The rate is shown in the app ("3. L-Beauty orders") and in the listing, and L-Beauty deducts it when paying the brand; the app does not charge or collect it. Directory sales go through the brand's own checkout with no commission.
 
 SUPPORT DURING REVIEW
 [REVIEW_SUPPORT_EMAIL]
