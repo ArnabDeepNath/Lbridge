@@ -4,6 +4,7 @@
 import type { Job } from "@prisma/client";
 import { claimJobs, completeJob, failJob, pruneOld, reclaimStaleJobs } from "./jobs.server";
 import { handlers } from "./handlers/index.server";
+import { enqueueDueInventorySyncs } from "./inventory.server";
 
 async function runOne(job: Job): Promise<void> {
   const handler = handlers[job.type];
@@ -36,4 +37,6 @@ export async function housekeeping(): Promise<void> {
   const n = await reclaimStaleJobs();
   if (n) console.warn(`[worker] re-queued ${n} stale job(s)`);
   await pruneOld();
+  const due = await enqueueDueInventorySyncs();
+  if (due) console.log(`[worker] queued inventory sync for ${due} brand(s)`);
 }

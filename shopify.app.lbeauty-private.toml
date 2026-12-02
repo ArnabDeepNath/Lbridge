@@ -21,8 +21,9 @@ extension_directories = ["extensions-private/*"]
 
 [access_scopes]
 # Read L-Beauty's own checkout orders, mirror brand shipments and refunds onto
-# them, and read L-Beauty's catalogue for SKU matching.
-scopes = "read_orders,write_orders,read_products,read_fulfillments,write_fulfillments,read_merchant_managed_fulfillment_orders,write_merchant_managed_fulfillment_orders"
+# them, read L-Beauty's catalogue for SKU matching, and set stock for brands
+# with inventory sync switched on.
+scopes = "read_orders,write_orders,read_products,read_inventory,write_inventory,read_locations,read_fulfillments,write_fulfillments,read_merchant_managed_fulfillment_orders,write_merchant_managed_fulfillment_orders"
 optional_scopes = []
 use_legacy_install_flow = false
 

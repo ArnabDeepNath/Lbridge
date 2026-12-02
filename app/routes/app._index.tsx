@@ -13,6 +13,9 @@ import { tick } from "../lib/worker.server";
 import { StatusBadge, money, when } from "../lib/ui";
 import { connectDirectoryAccount, disconnectDirectoryAccount, type ChannelAdminClient } from "../lib/channel.server";
 import { onInstall, refreshTestOrders, sendSelfTestOrder } from "../lib/handlers/brands.server";
+import { listLocations, type Location } from "../lib/inventory.server";
+import { useAppBridge } from "@shopify/app-bridge-react";
+import { downloadFile } from "../lib/ui";
 import { FooterHelp, SalesChannelSections, type SalesChannelView } from "../lib/sales-channel";
 
 const PUBLISHING_INFO = `#graphql
@@ -85,6 +88,15 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       await disconnectDirectoryAccount(session.shop);
     } else if (value("intent") === "test-order") {
       await sendSelfTestOrder(session.shop);
+    } else if (value("intent") === "set-location") {
+      const locationId = value("locationId");
+      const locations = locationId ? await listLocations(session.shop) : [];
+      const chosen = locations.find((l) => l.id === locationId) ?? null;
+      if (locationId && !chosen) throw new Error("That location was not found in your store.");
+      await db.brand.update({
+        where: { shopDomain: session.shop },
+        data: { fulfillmentLocationId: chosen?.id ?? null, fulfillmentLocationName: chosen?.name ?? null },
+      });
     } else {
       throw new Error("Unknown LBridge account action.");
     }
@@ -150,7 +162,8 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
           select: { id: true, lbOrderName: true, brandOrderName: true, status: true, subtotalMinor: true, currency: true, createdAt: true, isTest: true },
         })
       : [];
-    return { role: "brand" as const, brand, orders, salesChannel };
+    const locations: Location[] | null = await listLocations(session.shop).catch(() => null);
+    return { role: "brand" as const, brand, orders, salesChannel, locations };
   }
 
   const since = new Date(Date.now() - 7 * 86_400_000);
@@ -278,6 +291,14 @@ function BrandHome({ data, channel, footer }: { data: Extract<ReturnType<typeof 
   const navigation = useNavigation();
   const sending = navigation.state !== "idle" && navigation.formData?.get("intent") === "test-order";
   const live = brand?.status === "ACTIVE";
+  const shopify = useAppBridge();
+  const exportOrders = async () => {
+    try {
+      await downloadFile("/app/my-orders-export", "l-beauty-orders.csv");
+    } catch (e) {
+      shopify.toast.show((e as Error).message, { isError: true });
+    }
+  };
   const steps = [
     { done: !!brand, label: "App installed" },
     { done: !!brand && brand.status !== "PENDING_APPROVAL", label: "Approved by L-Beauty (development stores are approved automatically)" },
@@ -325,7 +346,28 @@ function BrandHome({ data, channel, footer }: { data: Extract<ReturnType<typeof 
         </Form>
       </s-section>
 
+      <s-section heading="Fulfilment location">
+        <s-paragraph>
+          Choose which of your locations ships L-Beauty orders. New L-Beauty orders are assigned to it automatically.
+        </s-paragraph>
+        {data.locations === null ? (
+          <s-paragraph>Locations could not be loaded. Reload the app to approve the updated permissions.</s-paragraph>
+        ) : (
+          <Form method="post">
+            <input type="hidden" name="intent" value="set-location" />
+            <s-stack direction="inline" gap="base" alignItems="end">
+              <s-select label="Ship L-Beauty orders from" name="locationId" value={brand?.fulfillmentLocationId ?? ""}>
+                <s-option value="">Let Shopify decide (default)</s-option>
+                {data.locations.map((l) => <s-option key={l.id} value={l.id}>{l.name}</s-option>)}
+              </s-select>
+              <s-button type="submit" disabled={!brand || navigation.state !== "idle"}>Save</s-button>
+            </s-stack>
+          </Form>
+        )}
+      </s-section>
+
       <s-section heading="Recent L-Beauty orders">
+        <s-button onClick={exportOrders} disabled={orders.length === 0}>Download all L-Beauty orders (CSV)</s-button>
         {orders.length === 0 ? (
           <s-paragraph>No orders yet.</s-paragraph>
         ) : (

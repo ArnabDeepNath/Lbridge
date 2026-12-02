@@ -11,6 +11,7 @@ import { isMarketplace } from "../lib/config.server";
 import { enqueue } from "../lib/jobs.server";
 import { activeMappings } from "../lib/handlers/orders.server";
 import { parseOrderWebhook } from "../lib/core/split.ts";
+import { onBrandStockChanged } from "../lib/inventory.server";
 import { toGid } from "../lib/core/gid.ts";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -86,6 +87,12 @@ export const action = async ({ request }: ActionFunctionArgs) => {
           })),
         },
       });
+      break;
+    case "INVENTORY_LEVELS_UPDATE":
+      // Brand stock changed: queue a sync of the matched variants (if the brand has it on).
+      if (!marketplace && p.inventory_item_id) {
+        await onBrandStockChanged(shop, p.inventory_item_id, p.location_id);
+      }
       break;
     default:
       break;

@@ -7,7 +7,8 @@ import type { Prisma, BrandOrderStatus } from "@prisma/client";
 import db from "../db.server";
 import { requireMarketplace } from "../lib/guard.server";
 import { retryBrandOrders } from "../lib/handlers/orders.server";
-import { StatusBadge, money, statusLabel, when } from "../lib/ui";
+import { StatusBadge, downloadFile, money, statusLabel, when } from "../lib/ui";
+import { useAppBridge } from "@shopify/app-bridge-react";
 
 const PAGE = 50;
 const STATUSES: BrandOrderStatus[] = [
@@ -69,6 +70,19 @@ export default function Orders() {
     return `/app/orders?${next}`;
   };
 
+  const shopify = useAppBridge();
+  const exportCsv = async () => {
+    const qs = new URLSearchParams();
+    for (const key of ["brand", "status"]) {
+      const v = params.get(key);
+      if (v) qs.set(key, v);
+    }
+    try {
+      await downloadFile(`/app/orders-export?${qs}`, `l-beauty-brand-orders-${new Date().toISOString().slice(0, 10)}.csv`);
+    } catch (e) {
+      shopify.toast.show((e as Error).message, { isError: true });
+    }
+  };
   return (
     <s-page heading="Brand orders">
       {result && (
@@ -93,6 +107,7 @@ export default function Orders() {
       </s-section>
 
       <s-section heading={`${total.toLocaleString("en-IN")} order(s)`}>
+        <s-button onClick={exportCsv} variant="secondary">Export these orders (CSV)</s-button>
         <Form method="post">
           <s-stack direction="inline" gap="base">
             <s-button type="submit" disabled={nav.state !== "idle"}>Retry selected</s-button>

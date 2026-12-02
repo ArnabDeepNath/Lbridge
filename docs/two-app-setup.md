@@ -54,3 +54,22 @@ as before, so the change is safe to deploy first.
 Order splitting, sending, tracking, cancellations, refunds, reconciliation,
 brand onboarding, the brand install link and test orders all work as before.
 Brands see no difference.
+
+## Inventory sync, fulfilment location, order emails, CSV exports
+
+Added after the Order Fulfillment Guru comparison. All are per brand and off
+until switched on, so nothing changes for existing brands.
+
+| Feature | Where | Needs |
+|---|---|---|
+| **Inventory sync** (brand stock → L-Beauty) | L-Beauty Order Bridge → Brands → brand → Inventory sync | The private app (it sets L-Beauty stock with `write_inventory`). Leave it off for brands whose stock L-Beauty's existing product sync already updates. L-Beauty products must have "Track quantity" on, or Shopify won't stop overselling. |
+| **Fulfilment location** | Brand's LBridge page, or the brand page in L-Beauty Order Bridge | Brands approve `read_locations` the next time they open LBridge. New orders are moved to the chosen location; if that fails, Shopify's own choice is kept and the order timeline says so. |
+| **Order emails** | Brand page → Order emails | `RESEND_API_KEY` and `EMAIL_FROM` (a sender on a domain verified at resend.com). Optional `EMAIL_REPLY_TO`. |
+| **CSV exports** | Brand orders → Export these orders; brand page → Export; brand's own page → Download all | Nothing. One row per order line: items, quantities, status, tracking. Addresses are not stored after transfer, so they are not in the export. |
+
+Server settings:
+
+- `INVENTORY_SYNC_MINUTES` (default 30): how often each synced brand gets a full check. Stock changes are also picked up within about a minute through Shopify's stock webhook.
+- The full checks run from the queue's housekeeping, so the cron calling `/api/jobs/tick` (or `npm run worker`) must be running.
+
+Scope changes: LBridge now asks brands for `read_inventory` and `read_locations`; L-Beauty Order Bridge asks for `read_inventory`, `write_inventory` and `read_locations`. Run `shopify app deploy` for both configs. Existing installs are asked to approve the new permissions the next time the app is opened.

@@ -15,6 +15,8 @@ const DEFAULT_SCOPES = [
   "read_orders",
   "write_orders",
   "read_products",
+  "read_inventory", // brand stock for inventory sync
+  "read_locations", // brand's fulfilment location
   "read_product_listings",
   "write_resource_feedbacks",
   "read_resource_feedbacks",
@@ -102,6 +104,9 @@ const MARKETPLACE_SCOPES = [
   "read_orders",
   "write_orders",
   "read_products",
+  "read_inventory",
+  "write_inventory", // set L-Beauty stock for brands with inventory sync on
+  "read_locations",
   "read_fulfillments",
   "write_fulfillments",
   "read_merchant_managed_fulfillment_orders",

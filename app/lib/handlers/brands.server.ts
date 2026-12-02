@@ -22,7 +22,7 @@ const REGISTER_WEBHOOK = `#graphql
     }
   }`;
 
-async function ensureEventWebhooks(admin: { graphql: (q: string, opts?: any) => Promise<Response> }) {
+async function ensureEventWebhooks(admin: { graphql: (q: string, opts?: any) => Promise<Response> }, brandStore: boolean) {
   const appUrl = (
     process.env.SHOPIFY_APP_URL ||
     (process.env.VERCEL_PROJECT_PRODUCTION_URL
@@ -36,6 +36,8 @@ async function ensureEventWebhooks(admin: { graphql: (q: string, opts?: any) => 
     "REFUNDS_CREATE",
     "FULFILLMENTS_CREATE",
     "FULFILLMENTS_UPDATE",
+    // Brand stock changes, for inventory sync (needs read_inventory).
+    ...(brandStore ? ["INVENTORY_LEVELS_UPDATE"] : []),
   ];
   for (const topic of topics) {
     try {
@@ -48,7 +50,7 @@ async function ensureEventWebhooks(admin: { graphql: (q: string, opts?: any) => 
 
 /** Called right after any store installs (or re-installs) the app. */
 export async function onInstall(shop: string, admin: { graphql: (q: string, opts?: any) => Promise<Response> }) {
-  await ensureEventWebhooks(admin);
+  await ensureEventWebhooks(admin, !isMarketplace(shop));
   if (isMarketplace(shop)) return;
   let info: any = {};
   try {
