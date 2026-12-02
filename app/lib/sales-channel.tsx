@@ -15,6 +15,10 @@ export interface SalesChannelView {
   publishedCount: number;
   issueCount: number;
   defaultDirectoryUrl: string;
+  /** Shopify bulk editor filtered to this channel's publication (5.7.4). */
+  bulkEditorUrl: string;
+  /** Terms for using LBridge; opens in a new window (5.7.7). */
+  termsUrl: string;
   supportEmail: string;
   supportUrl: string;
 }
@@ -93,6 +97,16 @@ export function AccountConnection({ data }: { data: SalesChannelView }) {
                 Your LBridge Directory account is created from this Shopify store. There is no separate sign-up,
                 password or API key. Click Connect to list the products you publish to LBridge on your directory page.
               </s-paragraph>
+              <s-paragraph>
+                Eligibility: LBridge Directory lists stores selling to the United States (USD) and India (INR). Each
+                listed product needs an image of at least 800 × 800 pixels and a SKU on every variant. Listing on the
+                directory is free; buyers pay through your own Shopify checkout.
+              </s-paragraph>
+              {data.termsUrl && (
+                <s-paragraph>
+                  By connecting, you agree to the <s-link href={data.termsUrl} target="_blank">LBridge terms and conditions</s-link>.
+                </s-paragraph>
+              )}
               <s-button-group>
                 <s-button type="submit" variant="primary" loading={busy}>Connect</s-button>
               </s-button-group>
@@ -120,11 +134,20 @@ export function ProductPublishingSummary({ data }: { data: SalesChannelView }) {
               <s-heading>{data.issueCount.toLocaleString("en-IN")}</s-heading>
             </s-box>
           </s-grid>
+          {data.issueCount > 0 && (
+            <s-banner tone="warning" heading={`${data.issueCount} product(s) can't be listed yet`}>
+              Open the product in Shopify to see what to fix under LBridge Directory. Usually it needs a larger image
+              (at least 800 × 800 pixels) or a SKU on every variant.
+            </s-banner>
+          )}
+          {data.issueCount === 0 && data.publishedCount > 0 && (
+            <s-banner tone="success" heading="All published products are approved for LBridge Directory" />
+          )}
           <s-paragraph>
             Publish products in Shopify Admin. Contextual feeds sync only the products and regional prices assigned to LBridge.
           </s-paragraph>
           <s-button-group>
-            <s-button href="shopify:admin/products?selectedView=all" variant="primary">Manage product publishing</s-button>
+            <s-button href={data.bulkEditorUrl} variant="primary">Manage product publishing</s-button>
             {connected && (
               <s-button href={data.connection!.directoryUrl} target="_blank">View on LBridge Directory</s-button>
             )}
@@ -140,7 +163,7 @@ export function FooterHelp({ supportEmail, supportUrl }: { supportEmail: string;
   return (
     <s-box padding="base" background="subdued" borderRadius="base">
       <s-stack direction="inline" gap="small-200" alignItems="center">
-        <s-text>LBridge is free: no app fees or subscriptions. Need help?</s-text>
+        <s-text>The LBridge app is free: no app fees or subscriptions. Need help?</s-text>
         <s-link href={`mailto:${supportEmail}`}>Contact {supportEmail}</s-link>
         {supportUrl && <s-link href={supportUrl} target="_blank">Read setup documentation</s-link>}
       </s-stack>

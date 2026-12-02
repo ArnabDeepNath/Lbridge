@@ -15,12 +15,40 @@ import { connectDirectoryAccount, disconnectDirectoryAccount, type ChannelAdminC
 import { onInstall, refreshTestOrders, sendSelfTestOrder } from "../lib/handlers/brands.server";
 import { FooterHelp, SalesChannelSections, type SalesChannelView } from "../lib/sales-channel";
 
-async function salesChannelView(shop: string, request: Request): Promise<SalesChannelView> {
+const PUBLISHING_INFO = `#graphql
+  query LBridgePublishingInfo($channelId: ID!, $withChannel: Boolean!) {
+    currentAppInstallation { publication { id } }
+    channel(id: $channelId) @include(if: $withChannel) { productsCount { count } }
+  }`;
+
+/** Shopify's own published-product count and the bulk editor link for this channel's publication. */
+async function publishingInfo(admin: unknown, channelId: string | null | undefined) {
+  const fallback = { count: null as number | null, bulkEditorUrl: "shopify:admin/products?selectedView=all" };
+  try {
+    const res = await (admin as { graphql: (q: string, o?: unknown) => Promise<Response> }).graphql(PUBLISHING_INFO, {
+      variables: { channelId: channelId ?? "gid://shopify/Channel/0", withChannel: Boolean(channelId) },
+    });
+    const data = (await res.json())?.data;
+    const pubId = String(data?.currentAppInstallation?.publication?.id ?? "").split("/").pop();
+    return {
+      count: typeof data?.channel?.productsCount?.count === "number" ? data.channel.productsCount.count : null,
+      bulkEditorUrl: pubId
+        ? `shopify:admin/bulk?resource_name=Product&edit=publications.${pubId}.published_at&order=title+asc`
+        : fallback.bulkEditorUrl,
+    };
+  } catch (e) {
+    console.error("[home] publishing info failed", e);
+    return fallback;
+  }
+}
+
+async function salesChannelView(shop: string, request: Request, admin?: unknown): Promise<SalesChannelView> {
   const [connection, publishedCount, products] = await Promise.all([
     db.channelConnection.findUnique({ where: { shopDomain: shop } }),
     db.directoryProduct.count({ where: { shopDomain: shop, isPublished: true } }),
     db.directoryProduct.findMany({ where: { shopDomain: shop, isPublished: true }, select: { validationMessages: true } }),
   ]);
+  const publishing = admin ? await publishingInfo(admin, connection?.channelId) : { count: null, bulkEditorUrl: "shopify:admin/products?selectedView=all" };
   return {
     connection: connection ? {
       status: connection.status,
@@ -30,9 +58,11 @@ async function salesChannelView(shop: string, request: Request): Promise<SalesCh
       lastError: connection.lastError,
       connectedAt: connection.connectedAt,
     } : null,
-    publishedCount,
+    publishedCount: publishing.count ?? publishedCount,
     issueCount: products.filter((product) => Array.isArray(product.validationMessages) && product.validationMessages.length > 0).length,
     defaultDirectoryUrl: `${new URL(request.url).origin}/directory/${shop}`,
+    bulkEditorUrl: publishing.bulkEditorUrl,
+    termsUrl: process.env.LBRIDGE_TERMS_URL || "",
     supportEmail: process.env.LBRIDGE_SUPPORT_EMAIL || "support@lbridge.app",
     supportUrl: process.env.LBRIDGE_SUPPORT_URL || "",
   };
@@ -99,7 +129,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     }
     const [brand, salesChannel] = await Promise.all([
       db.brand.findUnique({ where: { shopDomain: session.shop } }),
-      salesChannelView(session.shop, request),
+      salesChannelView(session.shop, request, admin),
     ]);
     const orders = brand
       ? await db.brandOrder.findMany({
@@ -123,7 +153,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
       include: { brand: { select: { name: true } } },
     }),
     queueStats(),
-    salesChannelView(session.shop, request),
+    salesChannelView(session.shop, request, admin),
   ]);
   return {
     role: "marketplace" as const,
@@ -238,6 +268,7 @@ function BrandHome({ data, channel, footer }: { data: Extract<ReturnType<typeof 
     <s-page heading="LBridge Directory">
       {channel}
       <s-section heading="3. L-Beauty orders">
+        <ApprovalBanner status={brand?.status ?? null} />
         {brand ? <StatusBadge status={brand.status} /> : <s-badge tone="warning">Setting up</s-badge>}
         <s-stack gap="small-200">
           {steps.map((s) => (
@@ -248,6 +279,12 @@ function BrandHome({ data, channel, footer }: { data: Extract<ReturnType<typeof 
           Paid L-Beauty orders for your products are created in your store with the tag “L-Beauty”.
           Fulfil them as usual (or through your 3PL). Tracking is sent back to L-Beauty automatically.
           Please don’t edit the items on these orders; contact L-Beauty if something can’t be shipped.
+        </s-paragraph>
+        <s-paragraph>
+          Commission: L-Beauty keeps {brand ? brand.commissionBps / 100 : 10}% of the sale price of each L-Beauty order
+          (after discounts and refunds), as set in your supplier agreement with L-Beauty. It is deducted when L-Beauty pays
+          you for those orders. The LBridge app itself is free, and sales from the LBridge Directory go through your own
+          checkout with no commission.
         </s-paragraph>
         {!live && (
           <s-paragraph>
@@ -296,6 +333,30 @@ function BrandHome({ data, channel, footer }: { data: Extract<ReturnType<typeof 
       </s-section>
       {footer}
     </s-page>
+  );
+}
+
+/** Account approval status, communicated with a Polaris Banner (5.7.15). */
+function ApprovalBanner({ status }: { status: string | null }) {
+  if (status === "ACTIVE") {
+    return <s-banner tone="success" heading="Approved and live">L-Beauty orders for your products are sent to your store automatically.</s-banner>;
+  }
+  if (status === "APPROVED") {
+    return (
+      <s-banner tone="info" heading="Approved: going live soon">
+        L-Beauty has approved your store and is checking that your products match its catalogue. Real orders start when
+        L-Beauty sets your store live. Until then you can send yourself a test order.
+      </s-banner>
+    );
+  }
+  if (status === "PAUSED") {
+    return <s-banner tone="warning" heading="Paused by L-Beauty">No new L-Beauty orders are being sent to your store. Contact L-Beauty to resume.</s-banner>;
+  }
+  return (
+    <s-banner tone="info" heading="Waiting for L-Beauty approval">
+      L-Beauty reviews each new brand before sending real orders, usually within one business day. This banner updates
+      when you are approved. You can send yourself a test order now.
+    </s-banner>
   );
 }
 

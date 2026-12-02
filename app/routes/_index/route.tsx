@@ -30,7 +30,7 @@ export default function App() {
           Multi-brand order splitting, fulfillment sync-back, and brand reconciliation for L-Beauty.
         </p>
         <p className={styles.text}>
-          LBridge is free to install and use. It charges merchants no fees, subscriptions or commissions.
+          LBridge is free to install and use: no app fees or subscriptions. Brands selling on the L-Beauty marketplace pay L-Beauty its commission on those sales under their supplier agreement; directory sales through a brand’s own checkout carry no commission.
         </p>
         {showForm && (
           <Form className={styles.form} method="post" action="/auth/login">
