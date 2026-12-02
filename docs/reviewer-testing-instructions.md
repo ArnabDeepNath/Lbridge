@@ -18,7 +18,7 @@ SCOPES
 read_inventory and read_locations let L-Beauty keep its stock in line with yours (only if L-Beauty switches inventory sync on for your store) and let you choose the location that ships L-Beauty orders.
 
 WHAT YOU WILL NOT SEE
-"Live" in step 3 stays unticked: only L-Beauty can make a brand live for real customer orders, and development stores are never made live. L-Beauty's own screens (brand approvals, all brand orders, reconciliation) appear only in L-Beauty's store and are shown in the screencast.
+"Live" in step 3 stays unticked: only L-Beauty can make a brand live for real customer orders, and development stores are never made live. L-Beauty manages approvals, all brand orders and payouts in a separate private app on its own store, which is not part of this submission.
 
 BILLING
 The LBridge app is free: no plans, subscriptions or usage charges, and no app billing outside Shopify. Sales made on the L-Beauty marketplace carry L-Beauty's commission under each brand's supplier agreement. The rate is shown in the app ("3. L-Beauty orders") and in the listing, and L-Beauty deducts it when paying the brand; the app does not charge or collect it. Directory sales go through the brand's own checkout with no commission.

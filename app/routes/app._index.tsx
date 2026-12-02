@@ -66,7 +66,7 @@ async function salesChannelView(shop: string, request: Request, admin?: unknown)
     defaultDirectoryUrl: `${new URL(request.url).origin}/directory/${shop}`,
     bulkEditorUrl: publishing.bulkEditorUrl,
     termsUrl: process.env.LBRIDGE_TERMS_URL || "",
-    supportEmail: process.env.LBRIDGE_SUPPORT_EMAIL || "support@lbridge.app",
+    supportEmail: process.env.LBRIDGE_SUPPORT_EMAIL || "",
     supportUrl: process.env.LBRIDGE_SUPPORT_URL || "",
   };
 }

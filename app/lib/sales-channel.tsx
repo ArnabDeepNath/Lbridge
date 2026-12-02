@@ -164,7 +164,7 @@ export function FooterHelp({ supportEmail, supportUrl }: { supportEmail: string;
     <s-box padding="base" background="subdued" borderRadius="base">
       <s-stack direction="inline" gap="small-200" alignItems="center">
         <s-text>The LBridge app is free: no app fees or subscriptions. Need help?</s-text>
-        <s-link href={`mailto:${supportEmail}`}>Contact {supportEmail}</s-link>
+        {supportEmail && <s-link href={`mailto:${supportEmail}`}>Contact {supportEmail}</s-link>}
         {supportUrl && <s-link href={supportUrl} target="_blank">Read setup documentation</s-link>}
       </s-stack>
     </s-box>
