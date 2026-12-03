@@ -5,7 +5,7 @@ TEST FLOW (about 5 minutes)
 1. Install LBridge on your development store and approve the access.
 2. On the app home, in "1. Connect your LBridge Directory account", click Connect. A green banner confirms "LBridge Directory is active".
 3. Create a product with an image, a SKU, a price and some inventory. In the product's "Sales channels", turn on LBridge Directory and save.
-4. Back in the app, "2. Product publishing" shows the product as published. Click "View on LBridge Directory" to open your public directory page with the product, price and availability.
+4. Back in the app, "2. Product publishing" shows the product as published. Click "View on LBridge Directory" to open your public directory page with the product, price and availability. The directory home (/directory) lists every connected brand.
 5. On the directory page, click "Buy Now with Shopify". You land on your store's own Shopify Checkout with the item in the cart. LBridge never takes payment.
 6. In "3. L-Beauty orders", the status shows Onboarding (development stores are approved automatically). Click "Send a test order to my store". Within seconds the order appears in Orders, marked as paid, tagged "L-Beauty" and "TEST", with your product. No emails are sent.
 7. Terms and conditions are linked in the app menu and on the Connect step.
