@@ -25,9 +25,9 @@ export default function App() {
   return (
     <div className={styles.index}>
       <div className={styles.content}>
-        <h1 className={styles.heading}>L-Beauty Order Bridge</h1>
+        <h1 className={styles.heading}>LBridge</h1>
         <p className={styles.text}>
-          Multi-brand order splitting, fulfillment sync-back, and brand reconciliation for L-Beauty.
+          Publish products to LBridge Directory and receive L-Beauty marketplace orders in your Shopify store.
         </p>
         <p className={styles.text}>
           LBridge is free to install and use: no app fees or subscriptions. Brands selling on the L-Beauty marketplace pay L-Beauty its commission on those sales under their supplier agreement; directory sales through a brand’s own checkout carry no commission.
@@ -46,13 +46,13 @@ export default function App() {
         )}
         <ul className={styles.list}>
           <li>
-            <strong>Order Splitting</strong>. Automatically splits paid L-Beauty orders by brand and transfers each part to the corresponding brand Shopify store.
+            <strong>LBridge Directory</strong>. List the products you choose; buyers check out on your own Shopify checkout.
           </li>
           <li>
-            <strong>Fulfillment & Tracking Sync</strong>. Syncs shipment tracking and cancellations from brand stores back to L-Beauty.
+            <strong>L-Beauty orders</strong>. Paid L-Beauty marketplace orders for your products arrive in your Shopify Orders list, ready to fulfil.
           </li>
           <li>
-            <strong>Brand Reconciliation</strong>. For L-Beauty’s own finance team: sales, refunds and the amount L-Beauty owes each brand under its existing supplier agreement, with CSV export.
+            <strong>Tracking sync</strong>. Tracking, cancellations and refunds are shared with L-Beauty automatically.
           </li>
         </ul>
       </div>

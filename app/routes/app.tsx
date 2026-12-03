@@ -92,7 +92,7 @@ export default function App() {
       >
         <div style={{ display: "flex", alignItems: "center", gap: "24px" }}>
           <span style={{ fontWeight: 600, fontSize: "15px", letterSpacing: "-0.01em" }}>
-            L-Beauty Order Bridge
+            {role === "marketplace" ? "L-Beauty Order Bridge" : "LBridge"}
           </span>
           <nav style={{ display: "flex", gap: "4px" }}>
             {navItems.map((item) => {

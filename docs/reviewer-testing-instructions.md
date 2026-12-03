@@ -8,14 +8,18 @@ TEST FLOW (about 5 minutes)
 4. Back in the app, "2. Product publishing" shows the product as published. Click "View on LBridge Directory" to open your public directory page with the product, price and availability.
 5. On the directory page, click "Buy Now with Shopify". You land on your store's own Shopify Checkout with the item in the cart. LBridge never takes payment.
 6. In "3. L-Beauty orders", the status shows Onboarding (development stores are approved automatically). Click "Send a test order to my store". Within seconds the order appears in Orders, marked as paid, tagged "L-Beauty" and "TEST", with your product. No emails are sent.
-7. Fulfil the order (any tracking number, for example carrier Other, TEST123). Reload the app: the order shows as Shipped under "Recent L-Beauty orders". You can then cancel or delete the test order.
+7. Terms and conditions are linked in the app menu and on the Connect step.
+8. Fulfil the order (any tracking number, for example carrier Other, TEST123). Reload the app: the order shows as Shipped under "Recent L-Beauty orders". You can then cancel or delete the test order.
 
 OPTIONAL
-8. In "Fulfilment location", choose one of your locations and save. The next test order is assigned to that location.
-9. Click "Download all L-Beauty orders (CSV)" for a list of your L-Beauty orders with items, status and tracking.
+9. In "Fulfilment location", choose one of your locations and save. The next test order is assigned to that location.
+10. Click "Download all L-Beauty orders (CSV)" for a list of your L-Beauty orders with items, status and tracking.
+
+HOW L-BEAUTY ORDERS ARE PAID
+L-Beauty is a Shopify store. Its customers pay on L-Beauty's own Shopify Checkout. Only after Shopify marks that order paid does LBridge create a matching order in the brand's store, so the brand can fulfil it. No payment is taken outside Shopify Checkout, and LBridge never collects card details. Directory buyers pay on the brand's own Shopify Checkout.
 
 SCOPES
-read_inventory and read_locations let L-Beauty keep its stock in line with yours (only if L-Beauty switches inventory sync on for your store) and let you choose the location that ships L-Beauty orders.
+read_fulfillments reads the brand's fulfilment of L-Beauty orders so tracking reaches L-Beauty. The merchant-managed fulfillment order scopes assign new L-Beauty orders to the location the brand chooses. write_fulfillments is used only on L-Beauty's own store, to mark the customer's L-Beauty order shipped; LBridge never creates or edits fulfilments in a brand's store. read_inventory and read_locations let L-Beauty keep its stock in line with yours (only if L-Beauty switches inventory sync on for your store) and let you choose the location that ships L-Beauty orders.
 
 WHAT YOU WILL NOT SEE
 "Live" in step 3 stays unticked: only L-Beauty can make a brand live for real customer orders, and development stores are never made live. L-Beauty manages approvals, all brand orders and payouts in a separate private app on its own store, which is not part of this submission.
