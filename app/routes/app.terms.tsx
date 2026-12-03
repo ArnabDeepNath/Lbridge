@@ -1,6 +1,7 @@
 import type { HeadersFunction, LoaderFunctionArgs } from "react-router";
 import { useLoaderData } from "react-router";
 import { boundary } from "@shopify/shopify-app-react-router/server";
+import { FooterHelp } from "../lib/sales-channel";
 import { authenticateAdminOrLocal } from "../lib/guard.server";
 import { privacyContactEmail } from "../lib/privacy-content";
 import { lbridgeTerms } from "../lib/terms-content";
@@ -10,11 +11,12 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   return {
     sections: lbridgeTerms(privacyContactEmail()),
     publicUrl: process.env.LBRIDGE_TERMS_URL || `${new URL(request.url).origin}/terms`,
+    support: { email: process.env.LBRIDGE_SUPPORT_EMAIL || "", url: process.env.LBRIDGE_SUPPORT_URL || "" },
   };
 };
 
 export default function Terms() {
-  const { sections, publicUrl } = useLoaderData<typeof loader>();
+  const { sections, publicUrl, support } = useLoaderData<typeof loader>();
   return (
     <s-page heading="Terms and conditions">
       <s-section>
@@ -31,6 +33,7 @@ export default function Terms() {
           </s-stack>
         </s-section>
       ))}
+      <FooterHelp supportEmail={support.email} supportUrl={support.url} />
     </s-page>
   );
 }

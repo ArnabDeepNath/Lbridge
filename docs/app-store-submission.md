@@ -80,7 +80,13 @@ Free. Sales on the L-Beauty marketplace carry L-Beauty's commission as set in yo
    The build now fails if migrations fail (it used to hide this). If the Vercel build fails at `prisma migrate deploy`, check `DATABASE_URL` / `DIRECT_URL` before anything else.
 5. Run the compliance check in the Partner Dashboard (automated checks all green).
 
-## 6. Open risk to settle first
+## 6. Shopify's 10 November 2026 submission rules (check before you click Submit)
+
+- [ ] **Identity verification** completed in the Partner account (now required for new submissions).
+- [ ] **Status is not "Submission limited".** After a cooldown, a resubmission counts as a new app. If your organization has any *published* App Store app, each one needs 10+ installs from paid (not development or trial) stores, and only one new app can be in review at a time.
+- [ ] **This must be the last rejection.** Each further cooldown is longer than the last, so don't resubmit until every item in this file is done.
+
+## 7. Open risk to settle first
 
 **1.1.2 Use Shopify checkout.** L-Beauty orders are created in brand stores as paid orders, through the API, with an "L-Beauty Marketplace" payment. The customer did pay through Shopify checkout (on L-Beauty's store), so this is defensible, but ask Shopify (the existing support thread) to confirm in writing before resubmitting.
 

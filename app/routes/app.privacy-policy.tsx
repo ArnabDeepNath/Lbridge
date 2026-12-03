@@ -1,12 +1,16 @@
 import type { HeadersFunction } from "react-router";
 import { useLoaderData } from "react-router";
 import { boundary } from "@shopify/shopify-app-react-router/server";
+import { FooterHelp } from "../lib/sales-channel";
 import { privacyContactEmail, privacyPolicy } from "../lib/privacy-content";
 
-export const loader = () => ({ sections: privacyPolicy(privacyContactEmail()) });
+export const loader = () => ({
+  sections: privacyPolicy(privacyContactEmail()),
+  support: { email: process.env.LBRIDGE_SUPPORT_EMAIL || "", url: process.env.LBRIDGE_SUPPORT_URL || "" },
+});
 
 export default function PrivacyPolicy() {
-  const { sections } = useLoaderData<typeof loader>();
+  const { sections, support } = useLoaderData<typeof loader>();
   return (
     <s-page heading="Privacy Policy">
       {sections.map((section, i) => (
@@ -18,6 +22,7 @@ export default function PrivacyPolicy() {
           </s-stack>
         </s-section>
       ))}
+      <FooterHelp supportEmail={support.email} supportUrl={support.url} />
     </s-page>
   );
 }

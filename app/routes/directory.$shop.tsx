@@ -32,7 +32,7 @@ export default function Directory() {
   return (
     <main style={{ maxWidth: 1180, margin: "0 auto", padding: "40px 22px", fontFamily: "Inter, system-ui, sans-serif", color: "#17212b" }}>
       <header style={{ marginBottom: 32 }}>
-        <p style={{ color: "#527064", fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase" }}>LBridge Directory</p>
+        <a href="/directory" style={{ color: "#527064", fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", textDecoration: "none" }}>← LBridge Directory</a>
         <h1 style={{ fontSize: 40, margin: "8px 0" }}>{connection.accountName}</h1>
         <p style={{ color: "#5d6872" }}>Browse products published by this merchant. Checkout is securely completed on Shopify.</p>
       </header>
