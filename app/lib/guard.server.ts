@@ -27,7 +27,8 @@ function requireDashboardPassword(request: Request) {
     headers: { "WWW-Authenticate": 'Basic realm="LBridge dashboard", charset="UTF-8"', "Cache-Control": "no-store" },
   });
   if (!password) {
-    throw new Response("Open LBridge from your Shopify admin.", { status: 401, headers: { "Cache-Control": "no-store" } });
+    // No standalone dashboard: show the LBridge landing page (install / open from Shopify).
+    throw new Response(null, { status: 302, headers: { Location: "/?login=1", "Cache-Control": "no-store" } });
   }
   const header = request.headers.get("authorization") ?? "";
   if (!/^Basic\s/i.test(header)) throw challenge;
