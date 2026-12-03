@@ -11,6 +11,7 @@ import {
 import { brandFulfillment, onSyncError, orderCancelled, refundCreated } from "./sync-back.server";
 import { matchBrandVariants } from "./brands.server";
 import { alert } from "../alerts.server";
+import { syncBrandInventory } from "../inventory.server";
 import { processProductFeed, processProductFeedStatus } from "../product-feeds.server";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -46,6 +47,12 @@ export const handlers: Record<string, Handler> = {
   refund_created: {
     run: refundCreated,
     onError: (job, err, dead) => onSyncError(job as any, err, dead),
+  },
+  sync_inventory: {
+    run: syncBrandInventory,
+    onError: async (job, err, dead) => {
+      if (dead) await alert("error", `Inventory sync failed for brand ${(job.payload as any).brandId}: ${(err as Error).message}`);
+    },
   },
   match_variants: {
     run: matchBrandVariants,

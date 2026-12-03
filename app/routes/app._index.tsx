@@ -3,22 +3,55 @@
 
 import type { ReactNode } from "react";
 import type { ActionFunctionArgs, HeadersFunction, LoaderFunctionArgs } from "react-router";
-import { redirect, useActionData, useLoaderData } from "react-router";
+import { Form, redirect, useActionData, useLoaderData, useNavigation } from "react-router";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import db from "../db.server";
 import { isMarketplace } from "../lib/config.server";
-import { authenticateAdminOrLocal } from "../lib/guard.server";
+import { authenticateAdminOrLocal, isMarketplaceView } from "../lib/guard.server";
 import { queueStats } from "../lib/jobs.server";
+import { tick } from "../lib/worker.server";
 import { StatusBadge, money, when } from "../lib/ui";
 import { connectDirectoryAccount, disconnectDirectoryAccount, type ChannelAdminClient } from "../lib/channel.server";
+import { onInstall, refreshTestOrders, sendSelfTestOrder } from "../lib/handlers/brands.server";
+import { listLocations, type Location } from "../lib/inventory.server";
+import { useAppBridge } from "@shopify/app-bridge-react";
+import { downloadFile } from "../lib/ui";
 import { FooterHelp, SalesChannelSections, type SalesChannelView } from "../lib/sales-channel";
 
-async function salesChannelView(shop: string, request: Request): Promise<SalesChannelView> {
+const PUBLISHING_INFO = `#graphql
+  query LBridgePublishingInfo($channelId: ID!, $withChannel: Boolean!) {
+    currentAppInstallation { publication { id } }
+    channel(id: $channelId) @include(if: $withChannel) { productsCount { count } }
+  }`;
+
+/** Shopify's own published-product count and the bulk editor link for this channel's publication. */
+async function publishingInfo(admin: unknown, channelId: string | null | undefined) {
+  const fallback = { count: null as number | null, bulkEditorUrl: "shopify:admin/products?selectedView=all" };
+  try {
+    const res = await (admin as { graphql: (q: string, o?: unknown) => Promise<Response> }).graphql(PUBLISHING_INFO, {
+      variables: { channelId: channelId ?? "gid://shopify/Channel/0", withChannel: Boolean(channelId) },
+    });
+    const data = (await res.json())?.data;
+    const pubId = String(data?.currentAppInstallation?.publication?.id ?? "").split("/").pop();
+    return {
+      count: typeof data?.channel?.productsCount?.count === "number" ? data.channel.productsCount.count : null,
+      bulkEditorUrl: pubId
+        ? `shopify:admin/bulk?resource_name=Product&edit=publications.${pubId}.published_at&order=title+asc`
+        : fallback.bulkEditorUrl,
+    };
+  } catch (e) {
+    console.error("[home] publishing info failed", e);
+    return fallback;
+  }
+}
+
+async function salesChannelView(shop: string, request: Request, admin?: unknown): Promise<SalesChannelView> {
   const [connection, publishedCount, products] = await Promise.all([
     db.channelConnection.findUnique({ where: { shopDomain: shop } }),
     db.directoryProduct.count({ where: { shopDomain: shop, isPublished: true } }),
     db.directoryProduct.findMany({ where: { shopDomain: shop, isPublished: true }, select: { validationMessages: true } }),
   ]);
+  const publishing = admin ? await publishingInfo(admin, connection?.channelId) : { count: null, bulkEditorUrl: "shopify:admin/products?selectedView=all" };
   return {
     connection: connection ? {
       status: connection.status,
@@ -28,28 +61,42 @@ async function salesChannelView(shop: string, request: Request): Promise<SalesCh
       lastError: connection.lastError,
       connectedAt: connection.connectedAt,
     } : null,
-    publishedCount,
+    publishedCount: publishing.count ?? publishedCount,
     issueCount: products.filter((product) => Array.isArray(product.validationMessages) && product.validationMessages.length > 0).length,
     defaultDirectoryUrl: `${new URL(request.url).origin}/directory/${shop}`,
-    supportEmail: process.env.LBRIDGE_SUPPORT_EMAIL || "support@lbridge.app",
+    bulkEditorUrl: publishing.bulkEditorUrl,
+    termsUrl: process.env.LBRIDGE_TERMS_URL || `${new URL(request.url).origin}/terms`,
+    supportEmail: process.env.LBRIDGE_SUPPORT_EMAIL || "",
     supportUrl: process.env.LBRIDGE_SUPPORT_URL || "",
   };
 }
 
 export const action = async ({ request }: ActionFunctionArgs) => {
-  const { session, admin } = await authenticateAdminOrLocal(request);
+  const ctx = await authenticateAdminOrLocal(request);
+  const { session, admin } = ctx;
+  if (isMarketplace(session.shop)) {
+    return { error: "This action is for brand stores." };
+  }
   const form = await request.formData();
   const value = (key: string) => String(form.get(key) ?? "");
   try {
     if (value("intent") === "connect") {
       await connectDirectoryAccount(admin as ChannelAdminClient, session.shop, {
-        accountId: value("accountId"),
-        accountName: value("accountName"),
-        directoryUrl: value("directoryUrl"),
-        apiKey: value("apiKey"),
+        directoryUrl: `${new URL(request.url).origin}/directory/${session.shop}`,
       });
     } else if (value("intent") === "disconnect") {
       await disconnectDirectoryAccount(session.shop);
+    } else if (value("intent") === "test-order") {
+      await sendSelfTestOrder(session.shop);
+    } else if (value("intent") === "set-location") {
+      const locationId = value("locationId");
+      const locations = locationId ? await listLocations(session.shop) : [];
+      const chosen = locations.find((l) => l.id === locationId) ?? null;
+      if (locationId && !chosen) throw new Error("That location was not found in your store.");
+      await db.brand.update({
+        where: { shopDomain: session.shop },
+        data: { fulfillmentLocationId: chosen?.id ?? null, fulfillmentLocationName: chosen?.name ?? null },
+      });
     } else {
       throw new Error("Unknown LBridge account action.");
     }
@@ -60,13 +107,50 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   }
 };
 
+/**
+ * Moves the background queue forward whenever the app home opens, so newly
+ * published products and sent orders show up even if no worker or cron has run
+ * yet. Bounded so the page stays fast; a worker or cron still does the rest.
+ */
+async function processWaitingJobs() {
+  // One small batch, so the app home stays fast (the cron does the rest).
+  try {
+    await tick(`home-${process.pid}`, 3);
+  } catch (e) {
+    console.error("[home] queue processing failed", e);
+  }
+}
+
 export const loader = async ({ request }: LoaderFunctionArgs) => {
-  const { session } = await authenticateAdminOrLocal(request);
+  const ctx = await authenticateAdminOrLocal(request);
+  const { session, admin } = ctx;
+  await processWaitingJobs();
+
+  // L-Beauty's store opening the public LBridge app after the private
+  // L-Beauty Order Bridge app is set up: point the team to the right app.
+  if (isMarketplace(session.shop) && !isMarketplaceView(ctx)) {
+    return { role: "use-private-app" as const };
+  }
 
   if (!isMarketplace(session.shop)) {
+    // Covers stores whose install hook did not run, and development stores
+    // left waiting by an earlier install (onInstall approves those).
+    const known = await db.brand.findUnique({ where: { shopDomain: session.shop }, select: { status: true } });
+    if (!known || known.status === "PENDING_APPROVAL" || known.status === "UNINSTALLED") {
+      try {
+        await onInstall(session.shop, admin as Parameters<typeof onInstall>[1]);
+      } catch (e) {
+        console.error("[home] brand setup check failed", e);
+      }
+    }
+    try {
+      await refreshTestOrders(session.shop);
+    } catch (e) {
+      console.error("[home] test order refresh failed", e);
+    }
     const [brand, salesChannel] = await Promise.all([
       db.brand.findUnique({ where: { shopDomain: session.shop } }),
-      salesChannelView(session.shop, request),
+      salesChannelView(session.shop, request, admin),
     ]);
     const orders = brand
       ? await db.brandOrder.findMany({
@@ -76,11 +160,12 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
           select: { id: true, lbOrderName: true, brandOrderName: true, status: true, subtotalMinor: true, currency: true, createdAt: true, isTest: true },
         })
       : [];
-    return { role: "brand" as const, brand, orders, salesChannel };
+    const locations: Location[] | null = await listLocations(session.shop).catch(() => null);
+    return { role: "brand" as const, brand, orders, salesChannel, locations };
   }
 
   const since = new Date(Date.now() - 7 * 86_400_000);
-  const [byStatus, brandsByStatus, attention, queue, salesChannel] = await Promise.all([
+  const [byStatus, brandsByStatus, attention, queue] = await Promise.all([
     db.brandOrder.groupBy({ by: ["status"], where: { createdAt: { gte: since }, isTest: false }, _count: { _all: true } }),
     db.brand.groupBy({ by: ["status"], _count: { _all: true } }),
     db.brandOrder.findMany({
@@ -90,7 +175,6 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
       include: { brand: { select: { name: true } } },
     }),
     queueStats(),
-    salesChannelView(session.shop, request),
   ]);
   return {
     role: "marketplace" as const,
@@ -98,25 +182,36 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     brandCounts: Object.fromEntries(brandsByStatus.map((r) => [r.status, r._count._all])) as Record<string, number>,
     attention,
     queue,
-    salesChannel,
   };
 };
 
 export default function Index() {
   const data = useLoaderData<typeof loader>();
   const actionData = useActionData<typeof action>();
-  const channel = <SalesChannelSections data={data.salesChannel} actionError={actionData?.error} />;
-  const footer = <FooterHelp supportEmail={data.salesChannel.supportEmail} supportUrl={data.salesChannel.supportUrl} />;
-  return data.role === "brand" ? <BrandHome data={data} channel={channel} footer={footer} /> : <MarketplaceHome data={data} channel={channel} footer={footer} />;
+  if (data.role === "use-private-app") {
+    return (
+      <s-page heading="LBridge">
+        <s-banner tone="info" heading="Use L-Beauty Order Bridge on this store">
+          L-Beauty manages brands, brand orders and reconciliation in the L-Beauty Order Bridge app. LBridge is the app
+          brands install, so it can be uninstalled from L-Beauty’s store.
+        </s-banner>
+      </s-page>
+    );
+  }
+  if (data.role === "brand") {
+    const channel = <SalesChannelSections data={data.salesChannel} actionError={actionData?.error} />;
+    const footer = <FooterHelp supportEmail={data.salesChannel.supportEmail} supportUrl={data.salesChannel.supportUrl} />;
+    return <BrandHome data={data} channel={channel} footer={footer} />;
+  }
+  return <MarketplaceHome data={data} />;
 }
 
-function MarketplaceHome({ data, channel, footer }: { data: Extract<ReturnType<typeof useLoaderData<typeof loader>>, { role: "marketplace" }>; channel: ReactNode; footer: ReactNode }) {
+function MarketplaceHome({ data }: { data: Extract<ReturnType<typeof useLoaderData<typeof loader>>, { role: "marketplace" }> }) {
   const c = data.orderCounts;
   const b = data.brandCounts;
   const total = Object.values(c).reduce((s, n) => s + n, 0);
   return (
-    <s-page heading="LBridge Directory & Order Bridge">
-      {channel}
+    <s-page heading="L-Beauty Order Bridge">
       {(b.PENDING_APPROVAL ?? 0) > 0 && (
         <s-banner tone="warning" heading={`${b.PENDING_APPROVAL} brand(s) waiting for approval`}>
           <s-paragraph>
@@ -176,7 +271,6 @@ function MarketplaceHome({ data, channel, footer }: { data: Extract<ReturnType<t
           <s-paragraph>The queue is growing — add another worker process.</s-paragraph>
         )}
       </s-section>
-      {footer}
     </s-page>
   );
 }
@@ -192,16 +286,28 @@ function Stat({ label, value }: { label: string; value: number }) {
 
 function BrandHome({ data, channel, footer }: { data: Extract<ReturnType<typeof useLoaderData<typeof loader>>, { role: "brand" }>; channel: ReactNode; footer: ReactNode }) {
   const { brand, orders } = data;
+  const navigation = useNavigation();
+  const sending = navigation.state !== "idle" && navigation.formData?.get("intent") === "test-order";
+  const live = brand?.status === "ACTIVE";
+  const shopify = useAppBridge();
+  const exportOrders = async () => {
+    try {
+      await downloadFile("/app/my-orders-export", "l-beauty-orders.csv");
+    } catch (e) {
+      shopify.toast.show((e as Error).message, { isError: true });
+    }
+  };
   const steps = [
     { done: !!brand, label: "App installed" },
-    { done: !!brand && brand.status !== "PENDING_APPROVAL", label: "Approved by L-Beauty" },
-    { done: !!brand && brand.mappedVariantCount > 0, label: "Products matched to the L-Beauty catalogue" },
-    { done: brand?.status === "ACTIVE", label: "Live — L-Beauty orders arrive in your Orders list" },
+    { done: !!brand && brand.status !== "PENDING_APPROVAL", label: "Approved by L-Beauty (development stores are approved automatically)" },
+    { done: orders.some((o) => o.isTest && o.brandOrderName), label: "Test order received in your Orders list" },
+    { done: live, label: "Live: real L-Beauty orders arrive in your Orders list" },
   ];
   return (
     <s-page heading="LBridge Directory">
       {channel}
-      <s-section heading="L-Beauty order connection">
+      <s-section heading="3. L-Beauty orders">
+        <ApprovalBanner status={brand?.status ?? null} />
         {brand ? <StatusBadge status={brand.status} /> : <s-badge tone="warning">Setting up</s-badge>}
         <s-stack gap="small-200">
           {steps.map((s) => (
@@ -213,9 +319,53 @@ function BrandHome({ data, channel, footer }: { data: Extract<ReturnType<typeof 
           Fulfil them as usual (or through your 3PL). Tracking is sent back to L-Beauty automatically.
           Please don’t edit the items on these orders; contact L-Beauty if something can’t be shipped.
         </s-paragraph>
+        <s-paragraph>
+          Commission: L-Beauty keeps {brand ? brand.commissionBps / 100 : 10}% of the sale price of each L-Beauty order
+          (after discounts and refunds), as set in your supplier agreement with L-Beauty. It is deducted when L-Beauty pays
+          you for those orders. The LBridge app itself is free, and sales from the LBridge Directory go through your own
+          checkout with no commission.
+        </s-paragraph>
+        {!live && (
+          <s-paragraph>
+            Real orders start once L-Beauty sets your store live. You can check the whole flow now with a test order.
+          </s-paragraph>
+        )}
+        <Form method="post">
+          <input type="hidden" name="intent" value="test-order" />
+          <s-stack gap="small-200">
+            <s-button type="submit" variant={live ? "secondary" : "primary"} loading={sending} disabled={!brand}>
+              Send a test order to my store
+            </s-button>
+            <s-text color="subdued">
+              Uses the first active product in your store. The order is tagged “TEST”, is marked as paid,
+              and sends no email to anyone. Fulfil it to see the status change to Shipped, then cancel or delete it.
+            </s-text>
+          </s-stack>
+        </Form>
+      </s-section>
+
+      <s-section heading="Fulfilment location">
+        <s-paragraph>
+          Choose which of your locations ships L-Beauty orders. New L-Beauty orders are assigned to it automatically.
+        </s-paragraph>
+        {data.locations === null ? (
+          <s-paragraph>Locations could not be loaded. Reload the app to approve the updated permissions.</s-paragraph>
+        ) : (
+          <Form method="post">
+            <input type="hidden" name="intent" value="set-location" />
+            <s-stack direction="inline" gap="base" alignItems="end">
+              <s-select label="Ship L-Beauty orders from" name="locationId" value={brand?.fulfillmentLocationId ?? ""}>
+                <s-option value="">Let Shopify decide (default)</s-option>
+                {data.locations.map((l) => <s-option key={l.id} value={l.id}>{l.name}</s-option>)}
+              </s-select>
+              <s-button type="submit" disabled={!brand || navigation.state !== "idle"}>Save</s-button>
+            </s-stack>
+          </Form>
+        )}
       </s-section>
 
       <s-section heading="Recent L-Beauty orders">
+        <s-button onClick={exportOrders} disabled={orders.length === 0}>Download all L-Beauty orders (CSV)</s-button>
         {orders.length === 0 ? (
           <s-paragraph>No orders yet.</s-paragraph>
         ) : (
@@ -243,6 +393,30 @@ function BrandHome({ data, channel, footer }: { data: Extract<ReturnType<typeof 
       </s-section>
       {footer}
     </s-page>
+  );
+}
+
+/** Account approval status, communicated with a Polaris Banner (5.7.15). */
+function ApprovalBanner({ status }: { status: string | null }) {
+  if (status === "ACTIVE") {
+    return <s-banner tone="success" heading="Approved and live">L-Beauty orders for your products are sent to your store automatically.</s-banner>;
+  }
+  if (status === "APPROVED") {
+    return (
+      <s-banner tone="info" heading="Approved: going live soon">
+        L-Beauty has approved your store and is checking that your products match its catalogue. Real orders start when
+        L-Beauty sets your store live. Until then you can send yourself a test order.
+      </s-banner>
+    );
+  }
+  if (status === "PAUSED") {
+    return <s-banner tone="warning" heading="Paused by L-Beauty">No new L-Beauty orders are being sent to your store. Contact L-Beauty to resume.</s-banner>;
+  }
+  return (
+    <s-banner tone="info" heading="Waiting for L-Beauty approval">
+      L-Beauty reviews each new brand before sending real orders, usually within one business day. This banner updates
+      when you are approved. You can send yourself a test order now.
+    </s-banner>
   );
 }
 

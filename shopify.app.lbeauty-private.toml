@@ -1,0 +1,56 @@
+# L-Beauty Order Bridge (private) — installed ONLY on L-Beauty's own store.
+#
+# Create this app in the Partner Dashboard with CUSTOM DISTRIBUTION for
+# L-Beauty's store, then put its client ID below and run:
+#   shopify app deploy --config lbeauty-private
+# Set MARKETPLACE_API_KEY and MARKETPLACE_API_SECRET on the server to this
+# app's client ID and secret.
+#
+# It shares the server, database and code with the public LBridge app
+# (shopify.app.lbridge.toml). The server tells the two apart by client ID.
+
+client_id = "REPLACE_WITH_PRIVATE_APP_CLIENT_ID"
+name = "L-Beauty Order Bridge"
+application_url = "https://lbridge-nine.vercel.app"
+embedded = true
+api_version = "2026-10"
+
+# Never deploy the public app's Sales Channel extension to this app.
+# (This folder is intentionally empty.)
+extension_directories = ["extensions-private/*"]
+
+[access_scopes]
+# Read L-Beauty's own checkout orders, mirror brand shipments and refunds onto
+# them, read L-Beauty's catalogue for SKU matching, and set stock for brands
+# with inventory sync switched on.
+scopes = "read_orders,write_orders,read_products,read_inventory,write_inventory,read_locations,read_fulfillments,write_fulfillments,read_merchant_managed_fulfillment_orders,write_merchant_managed_fulfillment_orders"
+optional_scopes = []
+use_legacy_install_flow = false
+
+[webhooks]
+api_version = "2026-10"
+
+  [[webhooks.subscriptions]]
+  uri = "/webhooks/app/uninstalled"
+  topics = ["app/uninstalled"]
+
+  [[webhooks.subscriptions]]
+  uri = "/webhooks/app/scopes_update"
+  topics = ["app/scopes_update"]
+
+  [[webhooks.subscriptions]]
+  uri = "/webhooks/compliance"
+  compliance_topics = ["customers/data_request", "customers/redact", "shop/redact"]
+
+  # L-Beauty's order events (orders/paid, orders/cancelled, refunds/create)
+  # are registered by the app on install, to /webhooks/events.
+
+[auth]
+redirect_urls = [
+  "https://lbridge-nine.vercel.app/auth/callback",
+  "https://lbridge-nine.vercel.app/auth/shopify/callback",
+  "https://lbridge-nine.vercel.app/api/auth/callback"
+]
+
+[build]
+automatically_update_urls_on_dev = false

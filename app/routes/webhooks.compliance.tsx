@@ -5,11 +5,11 @@
 import type { ActionFunctionArgs } from "react-router";
 import { Prisma } from "@prisma/client";
 import { authenticate } from "../shopify.server";
-import db from "../db.server";
+import db, { marketplaceSessions } from "../db.server";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export const action = async ({ request }: ActionFunctionArgs) => {
-  const { shop, topic, payload } = await authenticate.webhook(request);
+  const { shop, topic, payload, appKind } = await authenticate.webhook(request);
   const t = String(topic).toUpperCase().replace(/\//g, "_");
   const p = payload as any;
 
@@ -19,6 +19,8 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       await db.lbOrder.updateMany({ where: { lbOrderId: { in: ids } }, data: { payload: Prisma.DbNull } });
       await db.brandOrder.updateMany({ where: { lbOrderId: { in: ids } }, data: { transferInput: Prisma.DbNull } });
     }
+  } else if (t === "SHOP_REDACT" && appKind === "marketplace") {
+    await marketplaceSessions().deleteMany({ where: { shop } });
   } else if (t === "SHOP_REDACT") {
     await db.session.deleteMany({ where: { shop } });
     const brand = await db.brand.findUnique({ where: { shopDomain: shop } });

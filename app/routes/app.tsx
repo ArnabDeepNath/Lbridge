@@ -4,16 +4,17 @@ import { Link, Outlet, useLoaderData, useLocation, useNavigate, useRouteError } 
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { AppProvider } from "@shopify/shopify-app-react-router/react";
 
-import { isMarketplace } from "../lib/config.server";
-import { authenticateAdminOrLocal } from "../lib/guard.server";
+import { authenticateAdminOrLocal, isMarketplaceView } from "../lib/guard.server";
+import { apiKeyForKind } from "../shopify.server";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
-  const { session, embedded } = await authenticateAdminOrLocal(request);
+  const ctx = await authenticateAdminOrLocal(request);
   return {
-    apiKey: process.env.SHOPIFY_API_KEY || "",
-    embedded,
-    shop: session.shop,
-    role: isMarketplace(session.shop) ? ("marketplace" as const) : ("brand" as const),
+    // App Bridge must use the client ID of the app this page is running in.
+    apiKey: apiKeyForKind(ctx.appKind),
+    embedded: ctx.embedded,
+    shop: ctx.session.shop,
+    role: isMarketplaceView(ctx) ? ("marketplace" as const) : ("brand" as const),
   };
 };
 
@@ -49,6 +50,7 @@ export default function App() {
           ) : (
             <>
               <s-link href="/app">L-Beauty connection</s-link>
+              <s-link href="/app/terms">Terms and conditions</s-link>
               <s-link href="/app/privacy-policy">Privacy Policy</s-link>
             </>
           )}
@@ -69,6 +71,7 @@ export default function App() {
         ]
       : [
           { href: "/app", label: "L-Beauty connection", exact: true },
+          { href: "/app/terms", label: "Terms and conditions", exact: false },
           { href: "/app/privacy-policy", label: "Privacy Policy", exact: false },
         ];
 
@@ -89,7 +92,7 @@ export default function App() {
       >
         <div style={{ display: "flex", alignItems: "center", gap: "24px" }}>
           <span style={{ fontWeight: 600, fontSize: "15px", letterSpacing: "-0.01em" }}>
-            L-Beauty Order Bridge
+            {role === "marketplace" ? "L-Beauty Order Bridge" : "LBridge"}
           </span>
           <nav style={{ display: "flex", gap: "4px" }}>
             {navItems.map((item) => {

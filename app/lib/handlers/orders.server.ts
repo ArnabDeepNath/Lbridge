@@ -7,6 +7,7 @@ import { alert, logEvent } from "../alerts.server";
 import { config } from "../config.server";
 import { enqueue, PermanentError } from "../jobs.server";
 import { adminFor, assertNoUserErrors, gql } from "../shopify-api.server";
+import { orderEmail, sendEmail } from "../email.server";
 import { fromMinor } from "../core/money.ts";
 import {
   pairCreatedLines,
@@ -212,6 +213,102 @@ export async function transferBrandOrder({ brandOrderId }: { brandOrderId: strin
     ),
   ]);
   await logEvent(bo.id, "TRANSFER_OK", `Created ${created.name} in ${bo.brand.shopDomain}`);
+
+  // Optional follow-ups. Neither can undo or fail the transfer.
+  if (bo.brand.fulfillmentLocationId) {
+    await assignFulfillmentLocation(admin, bo.id, created.id, bo.brand.fulfillmentLocationId, bo.brand.fulfillmentLocationName);
+  }
+  if (bo.brand.emailOrders) {
+    await emailBrandOrder(bo, created, input);
+  }
+}
+
+const ORDER_FULFILLMENT_ORDERS = `#graphql
+  query LbBridgeBrandFulfillmentOrders($id: ID!) {
+    order(id: $id) {
+      fulfillmentOrders(first: 10) {
+        nodes { id status assignedLocation { location { id } } }
+      }
+    }
+  }`;
+
+const FULFILLMENT_ORDER_MOVE = `#graphql
+  mutation LbBridgeMoveFulfillmentOrder($id: ID!, $newLocationId: ID!) {
+    fulfillmentOrderMove(id: $id, newLocationId: $newLocationId) {
+      movedFulfillmentOrder { id }
+      userErrors { field message }
+    }
+  }`;
+
+/** Moves the new order's open fulfillment orders to the brand's chosen location. */
+async function assignFulfillmentLocation(
+  admin: Awaited<ReturnType<typeof adminFor>>,
+  brandOrderId: string,
+  orderId: string,
+  locationId: string,
+  locationName: string | null,
+) {
+  try {
+    const data = await gql(admin, ORDER_FULFILLMENT_ORDERS, { id: orderId });
+    const fos: any[] = data?.order?.fulfillmentOrders?.nodes ?? [];
+    let moved = 0;
+    for (const fo of fos) {
+      if (fo.status !== "OPEN" || fo.assignedLocation?.location?.id === locationId) continue;
+      const res = await gql(admin, FULFILLMENT_ORDER_MOVE, { id: fo.id, newLocationId: locationId });
+      const errs = res?.fulfillmentOrderMove?.userErrors ?? [];
+      if (errs.length) throw new Error(errs.map((e: any) => e.message).join("; "));
+      moved += 1;
+    }
+    if (moved) await logEvent(brandOrderId, "LOCATION_ASSIGNED", `Assigned to ${locationName ?? "the brand's chosen location"}`);
+  } catch (e) {
+    await logEvent(
+      brandOrderId,
+      "LOCATION_NOT_ASSIGNED",
+      `Could not assign ${locationName ?? "the chosen location"} (Shopify's routing kept): ${(e as Error).message}`,
+      "warning",
+    );
+  }
+}
+
+/** Backup email to the brand for each order sent to its store. */
+async function emailBrandOrder(
+  bo: { id: string; isTest: boolean; lbOrderName: string; lines: { title: string; sku: string; quantity: number }[];
+    brand: { name: string; shopDomain: string; orderEmail: string | null; contactEmail: string | null; fulfillmentLocationName: string | null } },
+  created: { id: string; name: string },
+  input: TransferInput,
+) {
+  const to = bo.brand.orderEmail || bo.brand.contactEmail;
+  if (!to) {
+    await logEvent(bo.id, "EMAIL_SKIPPED", "Order emails are on but the brand has no email address", "warning");
+    return;
+  }
+  try {
+    const a = input.shippingAddress;
+    const shipTo = a
+      ? {
+          name: [a.firstName, a.lastName].filter(Boolean).join(" ") || "Customer",
+          lines: [a.company, a.address1, a.address2, [a.city, a.provinceCode, a.zip].filter(Boolean).join(" "), a.countryCode].filter(
+            (x): x is string => Boolean(x),
+          ),
+          phone: a.phone ?? input.phone ?? null,
+        }
+      : null;
+    const store = bo.brand.shopDomain.replace(/\.myshopify\.com$/, "");
+    const msg = orderEmail({
+      brandName: bo.brand.name,
+      lbOrderName: bo.lbOrderName,
+      brandOrderName: created.name,
+      brandOrderAdminUrl: `https://admin.shopify.com/store/${store}/orders/${created.id.split("/").pop()}`,
+      isTest: bo.isTest,
+      lines: bo.lines.map((l) => ({ title: l.title, sku: l.sku, quantity: l.quantity })),
+      shipTo,
+      locationName: bo.brand.fulfillmentLocationName,
+    });
+    await sendEmail({ to, ...msg });
+    await logEvent(bo.id, "EMAIL_SENT", `Order email sent to ${to}`);
+  } catch (e) {
+    await logEvent(bo.id, "EMAIL_FAILED", `Order email to ${to} failed: ${(e as Error).message}`, "warning");
+  }
 }
 
 /** Called when a transfer job fails (each attempt) and when it gives up. */

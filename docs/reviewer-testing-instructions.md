@@ -1,35 +1,31 @@
-# App Store reviewer testing instructions — LBridge
+NO TEST CREDENTIALS ARE NEEDED
+LBridge has no separate login, sign-up or API key. A store's LBridge Directory account is its Shopify store: it is created automatically when you click Connect. Earlier versions asked for a Directory API key; that step has been removed. Development stores are approved automatically, so nothing waits on our team.
 
-> Complete every bracketed value before pasting this into the Partner Dashboard. Do not commit real credentials.
+TEST FLOW (about 5 minutes)
+1. Install LBridge on your development store and approve the access.
+2. On the app home, in "1. Connect your LBridge Directory account", click Connect. A green banner confirms "LBridge Directory is active".
+3. Create a product with an image, a SKU, a price and some inventory. In the product's "Sales channels", turn on LBridge Directory and save.
+4. Back in the app, "2. Product publishing" shows the product as published. Click "View on LBridge Directory" to open your public directory page with the product, price and availability.
+5. On the directory page, click "Buy Now with Shopify". You land on your store's own Shopify Checkout with the item in the cart. LBridge never takes payment.
+6. In "3. L-Beauty orders", the status shows Onboarding (development stores are approved automatically). Click "Send a test order to my store". Within seconds the order appears in Orders, marked as paid, tagged "L-Beauty" and "TEST", with your product. No emails are sent.
+7. Terms and conditions are linked in the app menu and on the Connect step.
+8. Fulfil the order (any tracking number, for example carrier Other, TEST123). Reload the app: the order shows as Shipped under "Recent L-Beauty orders". You can then cancel or delete the test order.
 
-## External LBridge Directory account
+OPTIONAL
+9. In "Fulfilment location", choose one of your locations and save. The next test order is assigned to that location.
+10. Click "Download all L-Beauty orders (CSV)" for a list of your L-Beauty orders with items, status and tracking.
 
-- Login URL: [EXTERNAL_DIRECTORY_LOGIN_URL]
-- Username: [PRE_CREATED_REVIEWER_USERNAME]
-- Password: [PRE_CREATED_REVIEWER_PASSWORD]
-- External account ID: [REVIEWER_ACCOUNT_ID]
-- API key for Account connection: [REVIEWER_API_KEY]
-- Live directory URL after syncing: [LIVE_REVIEWER_DIRECTORY_URL]
+HOW L-BEAUTY ORDERS ARE PAID
+L-Beauty is a Shopify store. Its customers pay on L-Beauty's own Shopify Checkout. Only after Shopify marks that order paid does LBridge create a matching order in the brand's store, so the brand can fulfil it. No payment is taken outside Shopify Checkout, and LBridge never collects card details. Directory buyers pay on the brand's own Shopify Checkout.
 
-The reviewer account is pre-created. **2FA, OTP, CAPTCHA challenges, and email verification are disabled** for this account. It has permission to connect a Shopify store and view published products. No reviewer signup or approval wait is required.
+SCOPES
+read_fulfillments reads the brand's fulfilment of L-Beauty orders so tracking reaches L-Beauty. The merchant-managed fulfillment order scopes assign new L-Beauty orders to the location the brand chooses. write_fulfillments is used only on L-Beauty's own store, to mark the customer's L-Beauty order shipped; LBridge never creates or edits fulfilments in a brand's store. read_inventory and read_locations let L-Beauty keep its stock in line with yours (only if L-Beauty switches inventory sync on for your store) and let you choose the location that ships L-Beauty orders.
 
-## Test flow
+WHAT YOU WILL NOT SEE
+"Live" in step 3 stays unticked: only L-Beauty can make a brand live for real customer orders, and development stores are never made live. L-Beauty manages approvals, all brand orders and payouts in a separate private app on its own store, which is not part of this submission.
 
-1. Install LBridge on the development store using [APP_INSTALL_URL] and approve the requested scopes.
-2. On the LBridge Admin home, use **Connect** in **1. Connect your LBridge Directory account** with the credentials above.
-3. Confirm the success Banner says the store is connected and approved for publishing.
-4. Open **Manage product publishing** and publish [REVIEWER_TEST_PRODUCT_NAME] to **LBridge Directory**. This product has a 1200 × 1200 image and SKU [REVIEWER_TEST_SKU].
-5. Wait for the contextual feed sync, then open **View on LBridge Directory**. The product, localized price, variant, and inventory availability are visible at the live directory URL above.
-6. Select the variant and click **Buy Now with Shopify**. Confirm the browser lands on the merchant's official Shopify Checkout with the selected item and quantity. No LBridge payment form or offsite order creation is used.
-7. Optionally publish [INVALID_TEST_PRODUCT_NAME], which has no image/SKU, and confirm the product displays LBridge `REQUIRES_ACTION` feedback in Shopify Admin.
+BILLING
+The LBridge app is free: no plans, subscriptions or usage charges, and no app billing outside Shopify. Sales made on the L-Beauty marketplace carry L-Beauty's commission under each brand's supplier agreement. The rate is shown in the app ("3. L-Beauty orders") and in the listing, and L-Beauty deducts it when paying the brand; the app does not charge or collect it. Directory sales go through the brand's own checkout with no commission.
 
-## Screencast
-
-- URL: [PUBLIC_2_TO_3_MINUTE_ENGLISH_SCREENCAST_URL]
-- Narration language: English
-- The recording shows install → account connection → product publishing → live directory → Shopify Checkout in one uninterrupted flow.
-
-## Support during review
-
-- Email: [REVIEW_SUPPORT_EMAIL]
-- Documentation: [PUBLIC_SETUP_DOCUMENTATION_URL]
+SUPPORT DURING REVIEW
+[REVIEW_SUPPORT_EMAIL]

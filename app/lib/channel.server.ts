@@ -10,53 +10,30 @@ const STOREFRONT_TOKEN_TITLE = "LBridge Directory Checkout Token";
 export type ChannelAdminClient = Parameters<typeof gql>[0];
 
 export interface ConnectDirectoryInput {
-  accountId: string;
-  accountName: string;
+  /** Public directory page for this store, e.g. https://lbridge.app/directory/brand.myshopify.com */
   directoryUrl: string;
-  apiKey: string;
 }
 
-interface VerifiedDirectoryAccount {
-  accountName?: string;
-  directoryUrl?: string;
-}
-
-function cleanRequired(value: string, label: string, maxLength = 255): string {
-  const cleaned = value.trim();
-  if (!cleaned || cleaned.length > maxLength) throw new Error(`${label} is required (maximum ${maxLength} characters).`);
-  return cleaned;
+// LBridge has no separate sign-up, password or API key. A store's LBridge
+// Directory account IS its Shopify store: it is created automatically from the
+// authenticated Shopify session when the merchant clicks Connect. This keeps
+// onboarding to one click and leaves nothing for merchants (or App Review)
+// to log in to.
+export function directoryAccountId(shop: string): string {
+  return `lbridge-${shop.toLowerCase().replace(/\.myshopify\.com$/, "")}`;
 }
 
 function cleanDirectoryUrl(value: string): string {
-  const url = new URL(cleanRequired(value, "Directory URL", 2_000));
+  const url = new URL(value.trim());
   if (url.protocol !== "https:" && !(url.protocol === "http:" && ["localhost", "127.0.0.1"].includes(url.hostname))) {
     throw new Error("Directory URL must use HTTPS.");
   }
   return url.toString();
 }
 
-/** Verify the merchant's external account without persisting their API key. */
-async function verifyDirectoryAccount(shop: string, input: ConnectDirectoryInput): Promise<VerifiedDirectoryAccount> {
-  const verifyUrl = process.env.LBRIDGE_ACCOUNT_VERIFY_URL;
-  if (!verifyUrl) {
-    throw new Error("LBRIDGE_ACCOUNT_VERIFY_URL is not configured. Set it to the external directory's account verification endpoint.");
-  }
-
-  const response = await fetch(verifyUrl, {
-    method: "POST",
-    headers: {
-      authorization: `Bearer ${input.apiKey}`,
-      "content-type": "application/json",
-      accept: "application/json",
-    },
-    body: JSON.stringify({ accountId: input.accountId, shop }),
-    signal: AbortSignal.timeout(10_000),
-  });
-  if (!response.ok) throw new Error(`LBridge Directory rejected the account connection (${response.status}).`);
-  const result = (await response.json()) as VerifiedDirectoryAccount & { valid?: boolean };
-  if (result.valid !== true) throw new Error("LBridge Directory could not verify this account and API key.");
-  return result;
-}
+const SHOP_NAME = `#graphql
+  query LBridgeShopName { shop { name } }
+`;
 
 const CHANNEL_CREATE = `#graphql
   mutation CreateLBridgeChannel($input: ChannelCreateInput!) {
@@ -107,15 +84,11 @@ export async function connectDirectoryAccount(
   shop: string,
   rawInput: ConnectDirectoryInput,
 ) {
-  const input: ConnectDirectoryInput = {
-    accountId: cleanRequired(rawInput.accountId, "External account ID"),
-    accountName: cleanRequired(rawInput.accountName, "Account name"),
-    directoryUrl: cleanDirectoryUrl(rawInput.directoryUrl),
-    apiKey: cleanRequired(rawInput.apiKey, "API key", 4_000),
-  };
-  const verified = await verifyDirectoryAccount(shop, input);
-  const accountName = verified.accountName?.trim() || input.accountName;
-  const directoryUrl = cleanDirectoryUrl(verified.directoryUrl || input.directoryUrl);
+  const accountId = directoryAccountId(shop);
+  const shopInfo = await gql(admin, SHOP_NAME);
+  const accountName = String(shopInfo?.shop?.name || shop).slice(0, 255);
+  const directoryUrl = cleanDirectoryUrl(rawInput.directoryUrl);
+  const input = { accountId };
 
   let connection = await db.channelConnection.upsert({
     where: { shopDomain: shop },

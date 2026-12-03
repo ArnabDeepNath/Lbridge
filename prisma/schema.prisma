@@ -37,6 +37,30 @@ model Session {
   @@index([shop])
 }
 
+// Sessions of the private "L-Beauty Order Bridge" app (custom distribution,
+// L-Beauty's store only). Kept apart from the public app's sessions.
+model MarketplaceSession {
+  id                  String    @id
+  shop                String
+  state               String
+  isOnline            Boolean   @default(false)
+  scope               String?
+  expires             DateTime?
+  accessToken         String
+  userId              BigInt?
+  firstName           String?
+  lastName            String?
+  email               String?
+  accountOwner        Boolean   @default(false)
+  locale              String?
+  collaborator        Boolean?  @default(false)
+  emailVerified       Boolean?  @default(false)
+  refreshToken        String?
+  refreshTokenExpires DateTime?
+
+  @@index([shop])
+}
+
 // ---------------------------------------------------------------------------
 // Brands (one row per brand Shopify store that installed the app)
 // ---------------------------------------------------------------------------
@@ -67,6 +91,18 @@ model Brand {
   activatedAt        DateTime?
   uninstalledAt      DateTime?
   notes              String?
+  // Brand location that fulfils L-Beauty orders (also the stock source for
+  // inventory sync). Null = Shopify's own order routing / all locations.
+  fulfillmentLocationId   String?
+  fulfillmentLocationName String?
+  // Inventory sync brand -> L-Beauty. Off by default, switched on per brand.
+  inventorySync           Boolean   @default(false)
+  lbLocationId            String? // L-Beauty location to set stock on (null = primary)
+  lastInventorySyncAt     DateTime?
+  inventorySyncReport     Json?
+  // Order emails to the brand (backup notification), off by default.
+  emailOrders             Boolean   @default(false)
+  orderEmail              String?
   createdAt          DateTime    @default(now())
   updatedAt          DateTime    @updatedAt
 
@@ -85,11 +121,16 @@ model VariantMapping {
   brandVariantId String // gid://shopify/ProductVariant/...
   sku            String
   matchedBy      String   @default("SKU")
+  // Inventory sync bookkeeping (gids), filled on first sync.
+  brandInventoryItemId String?
+  lbInventoryItemId    String?
+  lastSyncedQty        Int?
   updatedAt      DateTime @updatedAt
 
   brand Brand @relation(fields: [brandId], references: [id], onDelete: Cascade)
 
   @@index([brandId])
+  @@index([brandInventoryItemId])
 }
 
 // ---------------------------------------------------------------------------
