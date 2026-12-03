@@ -65,7 +65,7 @@ async function salesChannelView(shop: string, request: Request, admin?: unknown)
     issueCount: products.filter((product) => Array.isArray(product.validationMessages) && product.validationMessages.length > 0).length,
     defaultDirectoryUrl: `${new URL(request.url).origin}/directory/${shop}`,
     bulkEditorUrl: publishing.bulkEditorUrl,
-    termsUrl: process.env.LBRIDGE_TERMS_URL || "",
+    termsUrl: process.env.LBRIDGE_TERMS_URL || `${new URL(request.url).origin}/terms`,
     supportEmail: process.env.LBRIDGE_SUPPORT_EMAIL || "",
     supportUrl: process.env.LBRIDGE_SUPPORT_URL || "",
   };
@@ -113,11 +113,9 @@ export const action = async ({ request }: ActionFunctionArgs) => {
  * yet. Bounded so the page stays fast; a worker or cron still does the rest.
  */
 async function processWaitingJobs() {
-  const deadline = Date.now() + 5_000;
+  // One small batch, so the app home stays fast (the cron does the rest).
   try {
-    for (let round = 0; round < 3 && Date.now() < deadline; round++) {
-      if ((await tick(`home-${process.pid}`, 10)) === 0) break;
-    }
+    await tick(`home-${process.pid}`, 3);
   } catch (e) {
     console.error("[home] queue processing failed", e);
   }

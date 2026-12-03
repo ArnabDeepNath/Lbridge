@@ -1,6 +1,6 @@
 // Required Sales Channel App Home compositions (Polaris web components).
 
-import { Form, useNavigation } from "react-router";
+import { Form, useNavigation, useSubmit } from "react-router";
 import { when } from "./ui";
 
 export interface SalesChannelView {
@@ -60,6 +60,7 @@ export function StatusBanner({ connection }: { connection: SalesChannelView["con
 export function AccountConnection({ data }: { data: SalesChannelView }) {
   const navigation = useNavigation();
   const busy = navigation.state !== "idle";
+  const submit = useSubmit();
   const connection = data.connection;
   const connected = connection?.status === "CONNECTED" || connection?.status === "CONNECTING";
 
@@ -76,16 +77,44 @@ export function AccountConnection({ data }: { data: SalesChannelView }) {
         </s-grid-item>
         <s-grid-item>
           {connected && (
-            <Form method="post">
-              <input type="hidden" name="intent" value="disconnect" />
-              <s-button type="submit" variant="secondary" tone="critical" loading={busy}>Disconnect</s-button>
-            </Form>
+            <s-button commandFor="disconnect-modal" command="--show" variant="secondary" tone="critical" loading={busy}>
+              Disconnect
+            </s-button>
           )}
         </s-grid-item>
       </s-grid>
 
       {connection?.connectedAt && connected && (
         <s-text color="subdued">Connected {when(connection.connectedAt)}. Product feeds and Shopify Checkout attribution are enabled.</s-text>
+      )}
+
+      {connected && (
+        <s-paragraph>
+          <s-link href={data.termsUrl} target="_blank">LBridge terms and conditions</s-link>
+        </s-paragraph>
+      )}
+
+      {connected && (
+        <s-modal id="disconnect-modal" heading="Disconnect LBridge Directory?">
+          <s-paragraph>
+            Your products will be removed from your LBridge Directory page. Products stay in your Shopify store, and
+            L-Beauty orders already in your store are not affected. You can connect again at any time.
+          </s-paragraph>
+          <s-button
+            slot="primary-action"
+            variant="primary"
+            tone="critical"
+            loading={busy}
+            commandFor="disconnect-modal"
+            command="--hide"
+            onClick={() => submit({ intent: "disconnect" }, { method: "post" })}
+          >
+            Disconnect
+          </s-button>
+          <s-button slot="secondary-actions" commandFor="disconnect-modal" command="--hide">
+            Cancel
+          </s-button>
+        </s-modal>
       )}
 
       {!connected && (
@@ -102,11 +131,12 @@ export function AccountConnection({ data }: { data: SalesChannelView }) {
                 listed product needs an image of at least 800 × 800 pixels and a SKU on every variant. Listing on the
                 directory is free; buyers pay through your own Shopify checkout.
               </s-paragraph>
-              {data.termsUrl && (
-                <s-paragraph>
-                  By connecting, you agree to the <s-link href={data.termsUrl} target="_blank">LBridge terms and conditions</s-link>.
-                </s-paragraph>
-              )}
+              <s-paragraph>
+                By clicking Connect, you agree to the{" "}
+                <s-link href={data.termsUrl} target="_blank">LBridge terms and conditions</s-link>. Directory sales carry
+                no commission. If you also sell on the L-Beauty marketplace, L-Beauty&apos;s commission on those orders is
+                set in your supplier agreement.
+              </s-paragraph>
               <s-button-group>
                 <s-button type="submit" variant="primary" loading={busy}>Connect</s-button>
               </s-button-group>
@@ -121,39 +151,47 @@ export function AccountConnection({ data }: { data: SalesChannelView }) {
 export function ProductPublishingSummary({ data }: { data: SalesChannelView }) {
   const connected = data.connection?.status === "CONNECTED";
   return (
-    <s-section heading="2. Product publishing">
-      <s-box padding="base" border="base" borderRadius="base">
-        <s-stack gap="base">
-          <s-grid gridTemplateColumns="1fr 1fr" gap="base">
-            <s-box padding="base" background="subdued" borderRadius="base">
-              <s-text color="subdued">Products published to LBridge</s-text>
-              <s-heading>{data.publishedCount.toLocaleString("en-IN")}</s-heading>
-            </s-box>
-            <s-box padding="base" background="subdued" borderRadius="base">
-              <s-text color="subdued">Products requiring action</s-text>
-              <s-heading>{data.issueCount.toLocaleString("en-IN")}</s-heading>
-            </s-box>
-          </s-grid>
-          {data.issueCount > 0 && (
-            <s-banner tone="warning" heading={`${data.issueCount} product(s) can't be listed yet`}>
-              Open the product in Shopify to see what to fix under LBridge Directory. Usually it needs a larger image
-              (at least 800 × 800 pixels) or a SKU on every variant.
-            </s-banner>
-          )}
-          {data.issueCount === 0 && data.publishedCount > 0 && (
-            <s-banner tone="success" heading="All published products are approved for LBridge Directory" />
-          )}
-          <s-paragraph>
-            Publish products in Shopify Admin. Contextual feeds sync only the products and regional prices assigned to LBridge.
-          </s-paragraph>
-          <s-button-group>
-            <s-button href={data.bulkEditorUrl} variant="primary">Manage product publishing</s-button>
-            {connected && (
-              <s-button href={data.connection!.directoryUrl} target="_blank">View on LBridge Directory</s-button>
-            )}
-          </s-button-group>
-        </s-stack>
-      </s-box>
+    <s-section>
+      <s-query-container>
+        <s-grid gridTemplateColumns="@container (inline-size > 600px) 'minmax(12rem, 1fr) minmax(0, 2fr)', 1fr" gap="large">
+          <s-stack gap="small">
+            <s-heading>2. Product publishing</s-heading>
+            <s-paragraph color="subdued">
+              Choose which products appear on LBridge Directory. Publish them in Shopify Admin; only products and
+              regional prices assigned to LBridge are synced.
+            </s-paragraph>
+          </s-stack>
+          <s-box padding="base" border="base" borderRadius="base">
+            <s-stack gap="base">
+              <s-grid gridTemplateColumns="1fr 1fr" gap="base">
+                <s-box padding="base" background="subdued" borderRadius="base">
+                  <s-text color="subdued">Products published to LBridge</s-text>
+                  <s-heading>{data.publishedCount.toLocaleString("en-IN")}</s-heading>
+                </s-box>
+                <s-box padding="base" background="subdued" borderRadius="base">
+                  <s-text color="subdued">Products requiring action</s-text>
+                  <s-heading>{data.issueCount.toLocaleString("en-IN")}</s-heading>
+                </s-box>
+              </s-grid>
+              {data.issueCount > 0 && (
+                <s-banner tone="warning" heading={`${data.issueCount} product(s) can't be listed yet`}>
+                  Open the product in Shopify to see what to fix under LBridge Directory. Usually it needs a larger image
+                  (at least 800 × 800 pixels) or a SKU on every variant.
+                </s-banner>
+              )}
+              {data.issueCount === 0 && data.publishedCount > 0 && (
+                <s-banner tone="success" heading="All published products are approved for LBridge Directory" />
+              )}
+              <s-button-group>
+                <s-button href={data.bulkEditorUrl} variant="primary">Manage product publishing</s-button>
+                {connected && (
+                  <s-button href={data.connection!.directoryUrl} target="_blank">View on LBridge Directory</s-button>
+                )}
+              </s-button-group>
+            </s-stack>
+          </s-box>
+        </s-grid>
+      </s-query-container>
     </s-section>
   );
 }

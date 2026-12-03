@@ -65,7 +65,7 @@ Free. Sales on the L-Beauty marketplace carry L-Beauty's commission as set in yo
 | Variable | Needed for |
 |---|---|
 | `LBRIDGE_SUPPORT_EMAIL` | **Required.** Shown in the app and privacy policy. Must be a real inbox |
-| `LBRIDGE_TERMS_URL` | Recommended. Terms link on the Connect step (5.7.7) |
+| `LBRIDGE_TERMS_URL` | Optional. Defaults to the app's own `/terms` page (5.7.7) |
 | `DASHBOARD_PASSWORD` | The dashboard outside Shopify (otherwise off) |
 | `CRON_SECRET` + a cron calling `/api/jobs/tick` every minute | Queue processing in production |
 | `RESEND_API_KEY`, `EMAIL_FROM` | Order emails (only if used) |
@@ -76,7 +76,8 @@ Free. Sales on the L-Beauty marketplace carry L-Beauty's commission as set in yo
 1. Deploy the code to Vercel (runs the two new migrations).
 2. `shopify app deploy --config lbridge` (new scopes `read_inventory`, `read_locations`).
 3. On a **new** development store, follow the reviewer instructions word for word, including the optional steps.
-4. Open `https://lbridge-nine.vercel.app/privacy` signed out.
+4. Open `https://lbridge-nine.vercel.app/privacy` and `/terms` signed out.
+   The build now fails if migrations fail (it used to hide this). If the Vercel build fails at `prisma migrate deploy`, check `DATABASE_URL` / `DIRECT_URL` before anything else.
 5. Run the compliance check in the Partner Dashboard (automated checks all green).
 
 ## 6. Open risk to settle first
@@ -91,9 +92,10 @@ Free. Sales on the L-Beauty marketplace carry L-Beauty's commission as set in yo
 | Compliance webhooks with HMAC (automated checks) | Pass (route verifies signatures; deploy config includes topics) |
 | Test access without credentials or waiting (4.5.4, 4.5.5) | Pass: no login exists; dev stores auto-approved; self-serve test order |
 | Billing (1.2.1) | Pass: free, no charges; commission disclosed as L-Beauty's, not the app's |
-| Sales channel 5.7.2–5.7.18 | Pass in code: Polaris, ResourceFeedback, count + bulk editor link, marketplace link, commission, approval Banner, disconnect, account section, cart permalinks with attribution, eligibility. Terms link once `LBRIDGE_TERMS_URL` is set |
+| Sales channel 5.7.2–5.7.18 | Pass in code: Polaris, ResourceFeedback, count + bulk editor link, marketplace link, commission, approval Banner, disconnect, account section, cart permalinks with attribution, eligibility. Terms always linked: app nav, Connect step, connected state (opens in new window); publishing card in annotated layout; disconnect asks for confirmation |
 | 5.7.1 `read_only_own_orders` | Handled by the private L-Beauty app (brand side only reads orders it created) |
 | 1.1.6 marketplace in a store | Marketplace screens only in the private app |
 | Listing accuracy (4.3, 4.4) | Needs the new text, screenshots and screencast above |
 | Privacy policy | Updated for stock, locations, directory, emails; public at /privacy; real contact via `LBRIDGE_SUPPORT_EMAIL` |
-| Automated checks here | Type-check clean; 26 tests pass; all 34 Admin GraphQL operations valid on 2026-10 |
+| Automated checks here | Type-check clean; 26 tests pass; all 34 Admin GraphQL operations valid on 2026-10. Production build not run here (npm registry unreachable from the build sandbox): Vercel's build is the first real build |
+| Legal text | `/terms` is a working draft. L-Beauty should review it |

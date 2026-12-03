@@ -50,6 +50,7 @@ export default function App() {
           ) : (
             <>
               <s-link href="/app">L-Beauty connection</s-link>
+              <s-link href="/app/terms">Terms and conditions</s-link>
               <s-link href="/app/privacy-policy">Privacy Policy</s-link>
             </>
           )}
@@ -70,6 +71,7 @@ export default function App() {
         ]
       : [
           { href: "/app", label: "L-Beauty connection", exact: true },
+          { href: "/app/terms", label: "Terms and conditions", exact: false },
           { href: "/app/privacy-policy", label: "Privacy Policy", exact: false },
         ];
 
