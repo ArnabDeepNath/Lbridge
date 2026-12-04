@@ -1,7 +1,5 @@
 import type { LoaderFunctionArgs } from "react-router";
-import { redirect, Form, useLoaderData } from "react-router";
-
-import { login } from "../../shopify.server";
+import { redirect } from "react-router";
 
 import styles from "./styles.module.css";
 
@@ -16,12 +14,10 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     throw redirect("/app");
   }
 
-  return { showForm: Boolean(login) };
+  return null;
 };
 
 export default function App() {
-  const { showForm } = useLoaderData<typeof loader>();
-
   return (
     <div className={styles.index}>
       <div className={styles.content}>
@@ -32,18 +28,9 @@ export default function App() {
         <p className={styles.text}>
           LBridge is free to install and use: no app fees or subscriptions. Brands selling on the L-Beauty marketplace pay L-Beauty its commission on those sales under their supplier agreement; directory sales through a brand’s own checkout carry no commission.
         </p>
-        {showForm && (
-          <Form className={styles.form} method="post" action="/auth/login">
-            <label className={styles.label}>
-              <span>Shop domain</span>
-              <input className={styles.input} type="text" name="shop" />
-              <span>e.g: nh0md3-b7.myshopify.com</span>
-            </label>
-            <button className={styles.button} type="submit">
-              Connect store
-            </button>
-          </Form>
-        )}
+        <p className={styles.text}>
+          To use LBridge, install it from the Shopify App Store. If it&apos;s already installed, open it from Apps in your Shopify admin.
+        </p>
         <ul className={styles.list}>
           <li>
             <strong>LBridge Directory</strong>. List the products you choose; buyers check out on your own Shopify checkout.
