@@ -1,11 +1,16 @@
-# Weekly security and version updates for npm packages (Shopify app security check: dependency automation)
+# Weekly dependency updates (Shopify app security check: dependency automation).
+# Targets main, and skips major versions so nothing breaking is proposed automatically.
 version: 2
 updates:
   - package-ecosystem: "npm"
     directory: "/"
+    target-branch: "main"
     schedule:
       interval: "weekly"
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 3
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     groups:
-      shopify:
-        patterns: ["@shopify/*"]
+      minor-and-patch:
+        update-types: ["minor", "patch"]
