@@ -5,6 +5,7 @@ import type { LoaderFunctionArgs, MetaFunction } from "react-router";
 import { useLoaderData } from "react-router";
 import db from "../db.server";
 import { normalizeShopDomain } from "../lib/core/checkout.ts";
+import { PublicHelpFooter, publicSupport } from "../lib/public-help";
 
 export const meta: MetaFunction<typeof loader> = ({ data }) => [
   { title: data ? `${data.connection.accountName} | LBridge Directory` : "LBridge Directory" },
@@ -24,11 +25,12 @@ export const loader = async ({ params }: LoaderFunctionArgs) => {
     shop,
     connection: { accountName: connection.accountName },
     products: products.filter((product) => Array.isArray(product.validationMessages) && product.validationMessages.length === 0),
+    support: publicSupport(),
   };
 };
 
 export default function Directory() {
-  const { shop, connection, products } = useLoaderData<typeof loader>();
+  const { shop, connection, products, support } = useLoaderData<typeof loader>();
   return (
     <main style={{ maxWidth: 1180, margin: "0 auto", padding: "40px 22px", fontFamily: "Inter, system-ui, sans-serif", color: "#17212b" }}>
       <header style={{ marginBottom: 32 }}>
@@ -77,9 +79,9 @@ export default function Directory() {
           ))}
         </section>
       )}
-      <footer style={{ marginTop: 40, paddingTop: 20, borderTop: "1px solid #dce2e5", color: "#5d6872", fontSize: 14 }}>
-        Payments, taxes, shipping, and order confirmation are handled on Shopify by the merchant.
-      </footer>
+      <PublicHelpFooter supportEmail={support.email} supportUrl={support.url}>
+        <p>Payments, taxes, shipping, and order confirmation are handled on Shopify by the merchant.</p>
+      </PublicHelpFooter>
     </main>
   );
 }

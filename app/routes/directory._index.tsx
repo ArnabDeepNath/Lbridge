@@ -1,9 +1,10 @@
-// Public LBridge Directory home: every connected store with listable products.
+// Public LBridge Directory home: every connected store, including its listable product count.
 // Each store links to its own page, where Buy Now goes to that store's Shopify Checkout.
 
 import type { MetaFunction } from "react-router";
 import { useLoaderData } from "react-router";
 import db from "../db.server";
+import { PublicHelpFooter, publicSupport } from "../lib/public-help";
 
 export const meta: MetaFunction = () => [
   { title: "LBridge Directory | Beauty brands on Shopify" },
@@ -36,13 +37,12 @@ export const loader = async () => {
       name: c.accountName,
       productCount: countByShop.get(c.shopDomain) ?? 0,
       images: previews.filter((p) => p.shopDomain === c.shopDomain).slice(0, 3),
-    }))
-    .filter((b) => b.productCount > 0);
-  return { brands };
+    }));
+  return { brands, support: publicSupport() };
 };
 
 export default function DirectoryHome() {
-  const { brands } = useLoaderData<typeof loader>();
+  const { brands, support } = useLoaderData<typeof loader>();
   return (
     <main style={{ maxWidth: 1180, margin: "0 auto", padding: "40px 22px", fontFamily: "Inter, system-ui, sans-serif", color: "#17212b" }}>
       <header style={{ marginBottom: 32 }}>
@@ -79,10 +79,9 @@ export default function DirectoryHome() {
           ))}
         </section>
       )}
-      <footer style={{ marginTop: 40, paddingTop: 20, borderTop: "1px solid #dce2e5", color: "#5d6872", fontSize: 14 }}>
-        Payments, taxes, shipping and order confirmation are handled on Shopify by each brand.{" "}
-        <a href="/terms" style={{ color: "inherit" }}>Terms</a> · <a href="/privacy" style={{ color: "inherit" }}>Privacy</a>
-      </footer>
+      <PublicHelpFooter supportEmail={support.email} supportUrl={support.url}>
+        <p>Payments, taxes, shipping and order confirmation are handled on Shopify by each brand.</p>
+      </PublicHelpFooter>
     </main>
   );
 }

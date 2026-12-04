@@ -199,7 +199,7 @@ export async function syncBrandInventory({
       const errors = res?.inventorySetQuantities?.userErrors ?? [];
       if (!errors.length) {
         report.updated += pending.length;
-        await saveSynced(pending, brandItemByMapping, lbById);
+        await saveSynced(pending, brandItemByMapping);
         pending = [];
         break;
       }
@@ -219,7 +219,7 @@ export async function syncBrandInventory({
         if (actErrors.length) report.errors.push(actErrors[0].message);
         else report.activated += 1;
       }
-      await saveSynced(toActivate, brandItemByMapping, lbById);
+      await saveSynced(toActivate, brandItemByMapping);
       report.updated += toActivate.length;
       const activatedIds = new Set(toActivate.map((u) => u.mappingId));
       pending = pending.filter((u) => !activatedIds.has(u.mappingId));
@@ -252,7 +252,6 @@ export async function syncBrandInventory({
   async function saveSynced(
     updates: { mappingId: string; quantity: number; lbInventoryItemId: string }[],
     brandItems: Map<string, string | null>,
-    _lb: Map<string, { id: string }>,
   ) {
     for (const u of updates) {
       await db.variantMapping.update({

@@ -10,12 +10,11 @@ import { isMarketplace } from "../lib/config.server";
 import { authenticateAdminOrLocal, isMarketplaceView } from "../lib/guard.server";
 import { queueStats } from "../lib/jobs.server";
 import { tick } from "../lib/worker.server";
-import { StatusBadge, money, when } from "../lib/ui";
+import { downloadFile, StatusBadge, money, when } from "../lib/ui";
 import { connectDirectoryAccount, disconnectDirectoryAccount, type ChannelAdminClient } from "../lib/channel.server";
 import { onInstall, refreshTestOrders, sendSelfTestOrder } from "../lib/handlers/brands.server";
 import { listLocations, type Location } from "../lib/inventory.server";
 import { useAppBridge } from "@shopify/app-bridge-react";
-import { downloadFile } from "../lib/ui";
 import { FooterHelp, SalesChannelSections, type SalesChannelView } from "../lib/sales-channel";
 
 const PUBLISHING_INFO = `#graphql
