@@ -137,9 +137,9 @@ export function AccountConnection({ data }: { data: SalesChannelView }) {
                 no commission. If you also sell on the L-Beauty marketplace, L-Beauty&apos;s commission on those orders is
                 set in your supplier agreement.
               </s-paragraph>
-              <s-button-group>
+              <s-stack direction="inline" gap="small-200">
                 <s-button type="submit" variant="primary" loading={busy}>Connect</s-button>
-              </s-button-group>
+              </s-stack>
             </s-stack>
           </Form>
         </s-box>
@@ -182,12 +182,13 @@ export function ProductPublishingSummary({ data }: { data: SalesChannelView }) {
               {data.issueCount === 0 && data.publishedCount > 0 && (
                 <s-banner tone="success" heading="All published products are approved for LBridge Directory" />
               )}
-              <s-button-group>
+              {/* Plain inline stack: s-button-group hides buttons without a slot. */}
+              <s-stack direction="inline" gap="small-200">
                 <s-button href={data.bulkEditorUrl} variant="primary">Manage product publishing</s-button>
                 {connected && (
                   <s-button href={data.connection!.directoryUrl} target="_blank">View on LBridge Directory</s-button>
                 )}
-              </s-button-group>
+              </s-stack>
             </s-stack>
           </s-box>
         </s-grid>
